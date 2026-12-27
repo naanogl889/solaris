@@ -149,3 +149,120 @@ h1 em { font-style: normal; color: #9b774b; }
   .map-date-chip { top: 10px; right: 46px; }
   .control-panel { padding: 16px 14px; }
 }
+
+
+/* Time-aware daylight on the map: geometry is driven by the selected solar instant. */
+.map-canvas { z-index: 0; }
+.map-lighting,
+.map-golden-hour {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 850ms ease;
+}
+.map-lighting {
+  background: rgba(8, 17, 29, .88);
+  mix-blend-mode: multiply;
+}
+.map-golden-hour {
+  background: linear-gradient(180deg, rgba(255, 213, 154, 0) 24%, rgba(231, 151, 83, .72) 100%);
+  mix-blend-mode: soft-light;
+}
+.map-solar-visual {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.map-solar-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.map-solar-path path {
+  fill: none;
+  stroke: rgba(255, 238, 199, .68);
+  stroke-width: .38;
+  stroke-dasharray: 1.4 2.2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 3px rgba(37, 32, 21, .3));
+}
+.map-sun-orb {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 248, 216, .92);
+  border-radius: 50%;
+  color: #96601f;
+  background: radial-gradient(circle at 38% 34%, #fff8dc 0%, #ffd783 43%, #f2a83c 100%);
+  box-shadow: 0 0 0 5px rgba(255, 211, 128, .15), 0 5px 22px rgba(115, 70, 24, .26);
+  transition: left 850ms cubic-bezier(.2, .75, .2, 1), top 850ms cubic-bezier(.2, .75, .2, 1);
+}
+.map-sun-orb::before {
+  content: "";
+  position: absolute;
+  inset: -15px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 211, 128, .42) 0%, rgba(255, 211, 128, .12) 48%, transparent 72%);
+  animation: solar-glow 3.2s ease-in-out infinite;
+}
+.map-sun-orb span {
+  position: relative;
+  z-index: 1;
+  font: 26px/1 Arial, sans-serif;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, .55);
+}
+.map-top-label,
+.map-date-chip { z-index: 4; }
+.map-top-label {
+  min-width: 190px;
+  gap: 6px;
+}
+.map-light-reading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(226, 221, 207, .8);
+  color: #8d8a7b;
+  font: 7px var(--mono);
+  letter-spacing: .08em;
+}
+.map-light-reading strong {
+  color: #8f6a37;
+  font: 600 10px var(--display);
+  letter-spacing: 0;
+}
+.map-light-meter {
+  height: 3px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #e8e4da;
+}
+.map-light-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d6a461, #f1c878);
+  transition: width 850ms ease;
+}
+.map-bottom-left,
+.map-credit { z-index: 4; }
+.maplibregl-ctrl-top-right { z-index: 5 !important; }
+@keyframes solar-glow {
+  0%, 100% { transform: scale(.9); opacity: .7; }
+  50% { transform: scale(1.13); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-lighting, .map-golden-hour, .map-sun-orb, .map-light-meter span { transition: none; }
+  .map-sun-orb::before { animation: none; }
+}
