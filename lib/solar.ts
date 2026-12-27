@@ -143,8 +143,8 @@ export function getMadridDateTime(date: Date = new Date()): { date: string; time
  * The selectable daylight window (06:00–22:00) avoids DST transition gaps.
  */
 export function dateTimeInMadrid(dateValue: string, timeValue: string): Date {
-  const dateMatch = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(dateValue);
-  const timeMatch = /^(\\d{2}):(\\d{2})$/.exec(timeValue);
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
+  const timeMatch = /^(\d{2}):(\d{2})$/.exec(timeValue);
   if (!dateMatch || !timeMatch) return new Date(Number.NaN);
 
   const year = Number(dateMatch[1]);
