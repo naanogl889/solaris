@@ -233,7 +233,8 @@ function convexHull(points: number[][]): number[][] {
  */
 export function makeShadowCollection(
   buildings: BuildingFeature[],
-  metrics: SolarMetrics
+  metrics: SolarMetrics,
+  maxShadowLength = 5000
 ): FeatureCollection {
   // Near/below the horizon, shadow lengths become unbounded and are not useful
   // at neighbourhood scale. Avoid drawing fictitious, enormous polygons.
@@ -269,7 +270,7 @@ export function makeShadowCollection(
     // Do not truncate ordinary low-angle shadows at 250 m. A 5 km
     // safety limit only protects against malformed heights or near-horizon
     // numerical extremes; the map viewport clips the rendered geometry.
-    const shadowLength = Math.min(5000, height / tangent);
+    const shadowLength = Math.min(Math.max(100, maxShadowLength), height / tangent);
     const east = Math.sin(bearingRad) * shadowLength;
     const north = Math.cos(bearingRad) * shadowLength;
 
