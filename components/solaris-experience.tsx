@@ -138,7 +138,7 @@ export default function SolarisExperience() {
   useEffect(() => {
     setMounted(true);
     const now = getMadridDateTime();
-    const roundedMinutes = (Math.round(minutesFromClock(now.time) / 15) * 15) % 1440;
+    const roundedMinutes = Math.floor(minutesFromClock(now.time) / 15) * 15;
     setDate(now.date);
     setTime(clockFromMinutes(roundedMinutes));
   }, []);
@@ -459,7 +459,7 @@ export default function SolarisExperience() {
   const setCurrentMoment = () => {
     const now = getMadridDateTime();
     setDate(now.date);
-    setTime(clockFromMinutes((Math.round(minutesFromClock(now.time) / 15) * 15) % 1440));
+    setTime(clockFromMinutes(Math.floor(minutesFromClock(now.time) / 15) * 15));
     setPlaying(false);
   };
 
