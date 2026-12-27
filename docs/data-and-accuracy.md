@@ -16,6 +16,19 @@ La ficha del producto describe nubes de puntos en formato LAZ, bloques de 1 × 1
 
 Referencia de cobertura y productos: [Portal PNOA LiDAR](https://pnoa.ign.es/web/portal/pnoa-lidar/productos-a-descarga) · [Novedades CNIG](https://centrodedescargas.cnig.es/CentroDescargas/novedades?codSerie=LIDA3).
 
+### MDS50 cm / MDT50 cm — superficies raster para primera integración
+
+El CNIG publicó el 15 de diciembre de 2026 el **MDS50cm_V1 de la tercera cobertura para Andalucía**, generado a partir de la clasificación inicial NPC01. El catálogo lo distribuye en formato COG, con píxel de 0,50 m, cortes de hoja 1:5.000 y alturas ortométricas. El MDT50cm de la tercera cobertura para Andalucía ya había recibido una publicación V1 en mayo de 2026.
+
+Estos modelos permiten una primera prueba de oclusión de superficie sin procesar todavía la nube LAZ completa:
+- MDS para representar la parte superior de edificios, árboles y otros objetos.
+- MDT para obtener la cota del terreno y calcular alturas relativas.
+- Diferencia MDS–MDT como aproximación de altura de obstáculos.
+
+**Limitación:** MDS50cm_V1 es provisional y procede de NPC01; no distingue por sí solo si un obstáculo es edificio, árbol, toldo o ruido. Debe usarse como primera capa de superficie y contrastarse/actualizarse con la nube NPC02. El mosaico no sustituye una geometría 3D separada cuando haya que identificar el tipo de objeto o calcular mesas y toldos.
+
+Referencias: [Novedades CNIG — publicación MDS50cm Andalucía, 15-12-2026](https://centrodedescargas.cnig.es/CentroDescargas/novedades?codSerie=MDS50) · [Novedades CNIG — MDT50cm](https://centrodedescargas.cnig.es/CentroDescargas/novedades?codSerie=MDT01).
+
 ### Catastro — geometría y contraste de edificios
 
 La Dirección General del Catastro ofrece cartografía catastral mediante WMS de forma libre y gratuita. El propio servicio advierte que no debe utilizarse para descargar masivamente porciones mediante peticiones sucesivas.
@@ -48,7 +61,9 @@ Para Sevilla se espera trabajar en ETRS89 / UTM zona 30N, pero el CRS debe confi
 
 ### 2. Superficies derivadas
 
-Con PDAL/GDAL y una resolución de partida de 0,5–1,0 m, generar por bloque:
+**Vía rápida para Sevilla:** localizar los cortes MDS50 cm y MDT50 cm que intersectan el área, descargar sus COG, validar CRS/fecha/NoData y generar una primera capa de oclusión de prueba. Registrar expresamente que la superficie procede de NPC01 provisional.
+
+**Vía completa:** con PDAL/GDAL y una resolución de partida de 0,5–1,0 m, generar por bloque:
 - **DTM:** modelo del terreno a partir de puntos clasificados como suelo.
 - **DSM:** superficie superior a partir de edificios, vegetación y demás retornos válidos.
 - **nDSM:** DSM menos DTM, para expresar la altura de objetos sobre el terreno local.
