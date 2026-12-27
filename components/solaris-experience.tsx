@@ -25,7 +25,7 @@ function minutesFromClock(value: string): number {
 }
 
 function clockFromMinutes(value: number): string {
-  const clamped = Math.max(360, Math.min(1320, value));
+  const clamped = Math.max(0, Math.min(1425, value));
   const hours = Math.floor(clamped / 60);
   const minutes = clamped % 60;
   return String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0");
@@ -138,7 +138,7 @@ export default function SolarisExperience() {
   useEffect(() => {
     setMounted(true);
     const now = getMadridDateTime();
-    const roundedMinutes = Math.round(minutesFromClock(now.time) / 15) * 15;
+    const roundedMinutes = (Math.round(minutesFromClock(now.time) / 15) * 15) % 1440;
     setDate(now.date);
     setTime(clockFromMinutes(roundedMinutes));
   }, []);
@@ -148,9 +148,9 @@ export default function SolarisExperience() {
     const interval = window.setInterval(() => {
       setTime((current) => {
         const next = minutesFromClock(current) + 15;
-        if (next > 1320) {
+        if (next > 1425) {
           setPlaying(false);
-          return "22:00";
+          return "23:45";
         }
         return clockFromMinutes(next);
       });
@@ -459,7 +459,7 @@ export default function SolarisExperience() {
   const setCurrentMoment = () => {
     const now = getMadridDateTime();
     setDate(now.date);
-    setTime(clockFromMinutes(Math.round(minutesFromClock(now.time) / 15) * 15));
+    setTime(clockFromMinutes((Math.round(minutesFromClock(now.time) / 15) * 15) % 1440));
     setPlaying(false);
   };
 
@@ -555,8 +555,8 @@ export default function SolarisExperience() {
               className="time-slider"
               aria-label="Cambiar hora solar"
               type="range"
-              min="360"
-              max="1320"
+              min="0"
+              max="1425"
               step="15"
               value={sliderMinutes}
               onChange={(event) => {
@@ -564,7 +564,7 @@ export default function SolarisExperience() {
                 setPlaying(false);
               }}
             />
-            <div className="slider-labels"><span>06:00</span><span>12:00</span><span>18:00</span><span>22:00</span></div>
+            <div className="slider-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:45</span></div>
             <div className="timeline-actions">
               <button type="button" className={playing ? "play-button is-playing" : "play-button"} onClick={() => setPlaying((value) => !value)}>
                 <span>{playing ? "Ⅱ" : "▶"}</span>
