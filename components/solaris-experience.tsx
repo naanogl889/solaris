@@ -755,7 +755,8 @@ export default function SolarisExperience() {
               <span className="section-index">03</span>
               <span>LECTURA DEL MAPA</span>
             </div>
-            <div className="legend-row"><span className="legend-swatch legend-shadow" /><span>Sombra estimada</span></div>
+            <div className="legend-row"><span className="legend-swatch legend-shadow" /><span>Sombra de edificio estimada</span></div>
+            <div className="legend-row"><span className="legend-swatch legend-sun" /><span>Sin oclusión OSM detectada</span></div>
             <div className="legend-row"><span className="legend-swatch legend-building" /><span>Edificios 3D detectados</span></div>
             <div className="height-quality" aria-label="Procedencia de las alturas de edificios">
               <div><strong>{heightQuality.tag.toLocaleString("es-ES")}</strong><span>ETIQUETA OSM</span></div>
