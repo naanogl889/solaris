@@ -81,6 +81,128 @@ function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureColl
   return { type: "FeatureCollection", features };
 }
 
+type MapBounds = {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+};
+
+type CanvasShadowSource = {
+  setCoordinates: (coordinates: [[number, number], [number, number], [number, number], [number, number]]) => void;
+  play: () => void;
+  pause: () => void;
+};
+
+function mercatorY(latitude: number): number {
+  const clamped = Math.max(-85.051129, Math.min(85.051129, latitude));
+  const radians = clamped * Math.PI / 180;
+  return 0.5 - Math.log(Math.tan(Math.PI / 4 + radians / 2)) / (2 * Math.PI);
+}
+
+/**
+ * Paints a geographic mask of the swept building footprints.
+ * Each footprint is swept by the horizontal shadow vector. Drawing its
+ * footprint, translated footprint and one quad per edge preserves concave
+ * courtyards/notches instead of filling the convex hull.
+ */
+function paintShadowMask(
+  canvas: HTMLCanvasElement,
+  buildings: BuildingFeature[],
+  solar: ReturnType<typeof getSolarMetrics> | null,
+  bounds: MapBounds
+): void {
+  const context = canvas.getContext("2d");
+  if (!context) return;
+
+  const width = canvas.width;
+  const height = canvas.height;
+  context.clearRect(0, 0, width, height);
+
+  if (
+    !solar || !Number.isFinite(solar.elevation) || solar.elevation <= 2 ||
+    !Number.isFinite(solar.shadowBearing) || !buildings.length ||
+    bounds.east <= bounds.west || bounds.north <= bounds.south
+  ) return;
+
+  const northMercator = mercatorY(bounds.north);
+  const southMercator = mercatorY(bounds.south);
+  const mercatorHeight = southMercator - northMercator;
+  if (!Number.isFinite(mercatorHeight) || mercatorHeight <= 0) return;
+
+  const toPixel = (lng: number, lat: number): [number, number] => [
+    ((lng - bounds.west) / (bounds.east - bounds.west)) * width,
+    ((mercatorY(lat) - northMercator) / mercatorHeight) * height
+  ];
+
+  const altitude = solar.elevation * Math.PI / 180;
+  const tangent = Math.tan(altitude);
+  if (!Number.isFinite(tangent) || tangent <= 0) return;
+
+  const bearing = solar.shadowBearing * Math.PI / 180;
+  const shadowEastUnit = Math.sin(bearing);
+  const shadowNorthUnit = Math.cos(bearing);
+
+  context.fillStyle = "rgba(38, 59, 67, 1)";
+  context.globalAlpha = 1;
+
+  const fillPolygon = (points: [number, number][]) => {
+    if (points.length < 3) return;
+    context.beginPath();
+    context.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) {
+      context.lineTo(points[i][0], points[i][1]);
+    }
+    context.closePath();
+    context.fill();
+  };
+
+  for (const building of buildings) {
+    const ring = building.geometry.coordinates[0];
+    if (!ring || ring.length < 4) continue;
+
+    const footprint = ring.slice(0, -1);
+    if (footprint.length < 3 || footprint.some((point) =>
+      !Number.isFinite(point[0]) || !Number.isFinite(point[1])
+    )) continue;
+
+    const originLat = footprint.reduce((sum, point) => sum + point[1], 0) / footprint.length;
+    const originLng = footprint.reduce((sum, point) => sum + point[0], 0) / footprint.length;
+
+    const rawHeight = Number(building.properties.height);
+    const buildingHeight = Number.isFinite(rawHeight) && rawHeight > 0
+      ? Math.min(rawHeight, 120)
+      : 9;
+    const shadowLength = Math.min(5000, buildingHeight / tangent);
+
+    const metresPerDegreeLng = 111320 * Math.max(0.01, Math.cos(originLat * Math.PI / 180));
+    const deltaLng = shadowEastUnit * shadowLength / metresPerDegreeLng;
+    const deltaLat = shadowNorthUnit * shadowLength / 110574;
+
+    const originalPixels = footprint.map((point) => toPixel(point[0], point[1]));
+    const shiftedPixels = footprint.map((point) => toPixel(point[0] + deltaLng, point[1] + deltaLat));
+
+    // The source footprint itself is darkened on the ground. The 3D extrusion
+    // is rendered above this raster, so its vertical faces remain visible.
+    fillPolygon(originalPixels);
+    fillPolygon(shiftedPixels);
+
+    // A translated polygon swept along a segment is the union of the two end
+    // caps and the quadrilateral swept by every edge.
+    for (let i = 0; i < originalPixels.length; i++) {
+      const next = (i + 1) % originalPixels.length;
+      fillPolygon([
+        originalPixels[i],
+        originalPixels[next],
+        shiftedPixels[next],
+        shiftedPixels[i]
+      ]);
+    }
+  }
+
+  context.globalAlpha = 1;
+}
+
 export default function SolarisExperience() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
