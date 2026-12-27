@@ -15,8 +15,8 @@ export type FeatureCollection = {
 export type SolarMetrics = {
   elevation: number;
   azimuth: number;
-  sunrise: Date;
-  sunset: Date;
+  sunrise: Date | null;
+  sunset: Date | null;
   shadowBearing: number;
 };
 
@@ -111,8 +111,8 @@ export function makeShadowCollection(
   return { type: "FeatureCollection", features: result };
 }
 
-export function formatClock(date: Date): string {
-  if (!Number.isFinite(date.getTime())) return "—";
+export function formatClock(date: Date | null): string {
+  if (!date || !Number.isFinite(date.getTime())) return "—";
   return new Intl.DateTimeFormat("es-ES", {
     hour: "2-digit",
     minute: "2-digit",
