@@ -106,7 +106,7 @@ describe("solar position and shadow geometry", () => {
       SEVILLE.latitude,
       SEVILLE.longitude
     );
-    assert.ok(Math.abs(((metrics.shadowBearing - metrics.azimuth + 540) % 360) - 180) < 1e-9);
+    assert.ok(Math.abs(((metrics.shadowBearing - metrics.azimuth + 360) % 360) - 180) < 1e-9);
   });
 
   it("projects a 12 m eastward shadow eastwards by 12 m, not in an arbitrary direction", () => {
