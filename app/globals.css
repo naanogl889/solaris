@@ -484,3 +484,10 @@ h1 em { font-style: normal; color: #9b774b; }
   .sky-sun-ray, .sky-sun-glow, .sky-sun-point { transition: none; }
   .sky-sun-glow { animation: none; }
 }
+
+
+.legend-sun {
+  background: #e8c680;
+  border: 1px solid #d5ab61;
+  box-shadow: inset 0 0 0 2px rgba(255, 252, 237, .45);
+}
