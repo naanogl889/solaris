@@ -850,7 +850,7 @@ export default function SolarisExperience() {
           </div>
           <div className="map-bottom-left">
             <span className="map-scale-line" />
-            <span>VISTA 3D · {loadingBuildings ? "CARGANDO DATOS" : (dataUpdated ? "SOMBRAS DE EDIFICIOS" : "MAPA BASE")}</span>
+            <span>VISTA 3D · {loadingBuildings ? "ACTUALIZANDO SOMBRAS" : (dataUpdated ? "SOMBRAS DETALLADAS" : "EDIFICIOS 3D VECTORIALES")}</span>
           </div>
           <div className="map-credit">© OpenStreetMap · © CARTO</div>
         </div>
