@@ -431,6 +431,7 @@ export default function SolarisExperience() {
       mapRef.current?.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
       setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
       setSelectedLocation({ lat, lng });
+      setSelectedPoint(null);
       setSearch("");
     } catch {
       setMapMessage("La búsqueda no está disponible en este momento.");
@@ -443,6 +444,7 @@ export default function SolarisExperience() {
     mapRef.current?.flyTo({ center: [SEVILLE.lng, SEVILLE.lat], zoom: 16.2, pitch: 48, bearing: 0, duration: 1200 });
     setPlaceName("Sevilla, España");
     setSelectedLocation(SEVILLE);
+    setSelectedPoint(null);
   };
 
   const setCurrentMoment = () => {
@@ -463,7 +465,9 @@ export default function SolarisExperience() {
   const sunset = mounted ? formatClock(solar.sunset) : "—";
   const elevationText = mounted ? (solar.elevation > 0 ? solar.elevation.toFixed(1) + "°" : "Bajo horizonte") : "—";
   const azimuthText = mounted ? Math.round(solar.azimuth) + "°" : "—";
-  const shadowDirection = mounted ? Math.round(solar.shadowBearing) + "°" : "—";
+  const compassPoint = (bearing: number) => ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(bearing / 45) % 8];
+  const solarDirectionLabel = mounted ? compassPoint(solar.azimuth) : "—";
+  const shadowDirection = mounted ? Math.round(solar.shadowBearing) + "° · " + compassPoint(solar.shadowBearing) : "—";
 
   return (
     <main className="solaris-shell">
@@ -583,6 +587,32 @@ export default function SolarisExperience() {
             </div>
           </div>
 
+          <div className={selectedPoint ? "point-check-card has-result" : "point-check-card"}>
+            <div className="point-check-heading">
+              <span className="sun-card-kicker">04 · COMPROBAR UN PUNTO</span>
+              {selectedPoint && (
+                <button type="button" className="point-clear" onClick={() => setSelectedPoint(null)} aria-label="Quitar punto seleccionado">×</button>
+              )}
+            </div>
+            {selectedPoint && selectedPointShade ? (
+              <>
+                <strong className={
+                  selectedPointShade.title === "Sombra estimada" ? "point-check-result is-shaded" :
+                  selectedPointShade.title === "Sol directo estimado" ? "point-check-result is-sunny" : "point-check-result"
+                }>
+                  <span className="point-check-indicator" />
+                  {selectedPointShade.title}
+                </strong>
+                <p>{selectedPointShade.detail}</p>
+                <span className="point-coordinates">
+                  {selectedPoint.lat.toFixed(5)} · {selectedPoint.lng.toFixed(5)}
+                </span>
+              </>
+            ) : (
+              <p>Haz clic en cualquier lugar del mapa para estimar si recibe sol directo o sombra de edificios.</p>
+            )}
+          </div>
+
           <div className="panel-legend">
             <div className="section-heading">
               <span className="section-index">03</span>
@@ -603,7 +633,7 @@ export default function SolarisExperience() {
 
           <div className="panel-disclaimer">
             <span className="info-symbol">i</span>
-            <p>Simulación orientativa. Las alturas ausentes se estiman y todavía no se incluyen árboles, toldos ni datos LiDAR.</p>
+            <p>Estimación con huellas OSM y alturas de calidad mixta. Aún no incluye LiDAR, árboles, toldos ni fachadas detalladas; no garantiza el sol de una mesa concreta.</p>
           </div>
         </aside>
 
@@ -611,24 +641,39 @@ export default function SolarisExperience() {
           <div ref={mapContainerRef} className="map-canvas" aria-label="Mapa 3D interactivo de Sevilla" />
           <div className="map-lighting" style={{ opacity: solarVisual.darkness }} aria-hidden="true" />
           <div className="map-golden-hour" style={{ opacity: solarVisual.warmth }} aria-hidden="true" />
-          <div className="map-solar-visual" aria-hidden="true">
-            <svg className="map-solar-path" viewBox="0 0 100 100" preserveAspectRatio="none">
-              <path d={`M 10 77 Q 50 ${2 * solarVisual.arcPeakY - 77} 90 77`} />
+          <div className="map-solar-panel" aria-label="Posición real del Sol en la bóveda celeste local">
+            <div className="map-solar-panel-head">
+              <span>POSICIÓN DEL SOL</span>
+              <strong>{solarVisual.visible ? "SOBRE HORIZONTE" : "BAJO HORIZONTE"}</strong>
+            </div>
+            <svg className="map-sky-dome" viewBox="0 0 100 100" role="img" aria-label={`Azimut ${azimuthText}, elevación ${elevationText}`}>
+              <circle cx="50" cy="50" r="40" className="sky-horizon" />
+              <circle cx="50" cy="50" r="27" className="sky-ring" />
+              <circle cx="50" cy="50" r="13.5" className="sky-ring" />
+              <path d="M50 8 V92 M8 50 H92 M20.5 20.5 L79.5 79.5 M79.5 20.5 L20.5 79.5" className="sky-crosshair" />
+              <text x="50" y="5" className="sky-cardinal">N</text>
+              <text x="95" y="52" className="sky-cardinal">E</text>
+              <text x="50" y="99" className="sky-cardinal">S</text>
+              <text x="5" y="52" className="sky-cardinal">O</text>
+              {solarVisual.visible && (
+                <>
+                  <line x1="50" y1="50" x2={solarVisual.sunX} y2={solarVisual.sunY} className="sky-sun-ray" />
+                  <circle cx={solarVisual.sunX} cy={solarVisual.sunY} r="5.2" className="sky-sun-glow" />
+                  <circle cx={solarVisual.sunX} cy={solarVisual.sunY} r="2.8" className="sky-sun-point" />
+                </>
+              )}
+              <circle cx="50" cy="50" r="1.5" className="sky-zenith" />
             </svg>
-            {solarVisual.visible && (
-              <div
-                className="map-sun-orb"
-                style={{ left: `${solarVisual.sunX}%`, top: `${solarVisual.sunY}%` }}
-              >
-                <span>☀</span>
-              </div>
-            )}
+            <div className="map-solar-readouts">
+              <span>AZIMUT <strong>{azimuthText}</strong></span>
+              <span>ELEVACIÓN <strong>{elevationText}</strong></span>
+            </div>
           </div>
           <div className="map-top-label">
             <span className="map-label-kicker">EXPLORANDO</span>
             <strong>{placeName}</strong>
             <div className="map-light-reading">
-              <span>LUZ SOLAR ESTIMADA</span>
+              <span>INTENSIDAD DIRECTA TEÓRICA</span>
               <strong>{lightPercent}%</strong>
             </div>
             <div className="map-light-meter">
@@ -643,7 +688,7 @@ export default function SolarisExperience() {
           </div>
           <div className="map-bottom-left">
             <span className="map-scale-line" />
-            <span>VISTA 3D · {loadingBuildings ? "CARGANDO DATOS" : (dataUpdated ? "DATOS URBANOS" : "MAPA BASE")}</span>
+            <span>VISTA 3D · {loadingBuildings ? "CARGANDO DATOS" : (dataUpdated ? "SOMBRAS DE EDIFICIOS" : "MAPA BASE")}</span>
           </div>
           <div className="map-credit">© OpenStreetMap · © CARTO</div>
         </div>
