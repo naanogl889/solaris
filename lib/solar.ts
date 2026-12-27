@@ -25,6 +25,8 @@ export type SolarMetrics = {
   sunset: Date | null;
   /** Ground-shadow bearing in degrees clockwise from true north. */
   shadowBearing: number;
+  /** Maximum solar elevation at local solar noon for the selected date and location. */
+  maximumElevation: number;
 };
 
 export const EMPTY_FEATURES: FeatureCollection = {
@@ -83,7 +85,8 @@ export function getSolarMetrics(date: Date, latitude: number, longitude: number)
       azimuth: Number.NaN,
       sunrise: null,
       sunset: null,
-      shadowBearing: Number.NaN
+      shadowBearing: Number.NaN,
+      maximumElevation: Number.NaN
     };
   }
 
@@ -95,13 +98,63 @@ export function getSolarMetrics(date: Date, latitude: number, longitude: number)
 
   const elevation = position.altitude;
   const azimuth = normalizeBearing(position.azimuth);
+  const maximumElevation = SunCalc.getPosition(times.solarNoon, latitude, longitude).altitude;
 
   return {
     elevation,
     azimuth,
     sunrise: times.sunrise,
     sunset: times.sunset,
-    shadowBearing: normalizeBearing(azimuth + 180)
+    shadowBearing: normalizeBearing(azimuth + 180),
+    maximumElevation
+  };
+}
+
+export type SolarVisualState = {
+  /** Approximate direct-beam vertical intensity, normalized from 0 to 1. */
+  intensity: number;
+  /** Opacity for the map's dusk/night dimming layer. */
+  darkness: number;
+  /** Subtle warm tint near sunrise and sunset. */
+  warmth: number;
+  /** Sun position across the map viewport, as percentages. */
+  sunX: number;
+  sunY: number;
+  /** The top of the date-specific apparent sun arc, as a percentage. */
+  arcPeakY: number;
+  visible: boolean;
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Converts the astronomical position into presentation values for the map.
+ * Brightness uses sin(elevation) as a simple geometric daylight proxy; it does
+ * not model cloud cover, terrain occlusion, or local building shadows.
+ */
+export function getSolarVisualState(metrics: SolarMetrics): SolarVisualState {
+  const elevation = Number.isFinite(metrics.elevation) ? metrics.elevation : -90;
+  const azimuth = Number.isFinite(metrics.azimuth) ? metrics.azimuth : 180;
+  const maximumElevation = Number.isFinite(metrics.maximumElevation)
+    ? clamp(metrics.maximumElevation, 8, 90)
+    : 45;
+
+  const elevationRadians = Math.max(0, elevation) * Math.PI / 180;
+  const intensity = clamp(Math.sin(elevationRadians), 0, 1);
+  const arcHeight = 30 + 22 * clamp(maximumElevation / 80, 0, 1);
+  const arcPeakY = 77 - arcHeight;
+  const elevationRatio = clamp(elevation / maximumElevation, 0, 1);
+
+  return {
+    intensity,
+    darkness: 0.58 * (1 - intensity),
+    warmth: elevation > 0 && elevation < 20 ? 0.18 * (1 - elevation / 20) : 0,
+    sunX: 50 + 40 * Math.sin(azimuth * Math.PI / 180),
+    sunY: 77 - elevationRatio * arcHeight,
+    arcPeakY,
+    visible: elevation > 0
   };
 }
 
