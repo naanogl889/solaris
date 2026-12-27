@@ -197,6 +197,81 @@ export function isPointInShadow(
   });
 }
 
+/**
+ * Direct-ray visibility test for a ground point against vertical building
+ * prisms. The ray is cast from the point towards the Sun in a local east/north
+ * metric plane. A building blocks the Sun when the ray reaches its footprint
+ * below the building roof height.
+ *
+ * This avoids the convex-hull overestimate used for the map overlay and works
+ * for concave OSM footprints. It still assumes flat ground and vertical walls,
+ * and is only as reliable as each footprint and height value.
+ */
+export function isPointInBuildingShadow(
+  lng: number,
+  lat: number,
+  buildings: BuildingFeature[],
+  metrics: SolarMetrics,
+  maxDistanceMeters = 5000
+): boolean {
+  if (
+    !Number.isFinite(lng) || !Number.isFinite(lat) ||
+    !Number.isFinite(metrics.elevation) || metrics.elevation <= 2 ||
+    !Number.isFinite(metrics.azimuth) || !buildings.length
+  ) return false;
+
+  const latitudeRadians = lat * Math.PI / 180;
+  const metresPerDegreeLng = 111320 * Math.max(0.01, Math.cos(latitudeRadians));
+  const metresPerDegreeLat = 110574;
+  const azimuthRadians = metrics.azimuth * Math.PI / 180;
+  const directionEast = Math.sin(azimuthRadians);
+  const directionNorth = Math.cos(azimuthRadians);
+  const tangent = Math.tan(metrics.elevation * Math.PI / 180);
+  if (!Number.isFinite(tangent) || tangent <= 0) return false;
+
+  const cross = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
+
+  for (const building of buildings) {
+    const ring = building.geometry.coordinates[0];
+    if (!ring || ring.length < 4) continue;
+
+    if (pointInRing(lng, lat, ring)) return true;
+
+    const rawHeight = Number(building.properties.height);
+    const height = Number.isFinite(rawHeight) && rawHeight > 0
+      ? Math.min(rawHeight, 120)
+      : 9;
+
+    for (let i = 0; i < ring.length - 1; i++) {
+      const firstLng = ring[i][0];
+      const firstLat = ring[i][1];
+      const secondLng = ring[i + 1][0];
+      const secondLat = ring[i + 1][1];
+
+      // Work in a local tangent plane centred on the queried point.
+      const ax = (firstLng - lng) * metresPerDegreeLng;
+      const ay = (firstLat - lat) * metresPerDegreeLat;
+      const bx = (secondLng - firstLng) * metresPerDegreeLng;
+      const by = (secondLat - firstLat) * metresPerDegreeLat;
+
+      const denominator = cross(directionEast, directionNorth, bx, by);
+      if (Math.abs(denominator) < 1e-9) continue;
+
+      const distance = cross(ax, ay, bx, by) / denominator;
+      const segmentRatio = cross(ax, ay, directionEast, directionNorth) / denominator;
+      if (
+        distance <= 0.05 || distance > maxDistanceMeters ||
+        segmentRatio < -1e-8 || segmentRatio > 1 + 1e-8
+      ) continue;
+
+      const rayHeightAtBuilding = distance * tangent;
+      if (height + 0.15 >= rayHeightAtBuilding) return true;
+    }
+  }
+
+  return false;
+}
+
 /** Monotone-chain convex hull in a local metric (metre) coordinate system. */
 function convexHull(points: number[][]): number[][] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
