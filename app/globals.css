@@ -464,3 +464,23 @@ h1 em { font-style: normal; color: #9b774b; }
 @media (prefers-reduced-motion: reduce) {
   .map-solar-panel *, .point-check-card * { transition: none !important; }
 }
+
+
+.sky-sun-ray {
+  transition: x2 .85s cubic-bezier(.2, .75, .2, 1), y2 .85s cubic-bezier(.2, .75, .2, 1);
+}
+.sky-sun-glow,
+.sky-sun-point {
+  transition: cx .85s cubic-bezier(.2, .75, .2, 1), cy .85s cubic-bezier(.2, .75, .2, 1);
+}
+.sky-sun-glow {
+  animation: sky-sun-pulse 2.4s ease-in-out infinite;
+}
+@keyframes sky-sun-pulse {
+  0%, 100% { opacity: .65; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-sun-ray, .sky-sun-glow, .sky-sun-point { transition: none; }
+  .sky-sun-glow { animation: none; }
+}
