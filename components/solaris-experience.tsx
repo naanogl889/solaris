@@ -136,7 +136,6 @@ export default function SolarisExperience() {
         pitch: 54,
         bearing: -18,
         maxPitch: 65,
-        attributionControl: true,
         antialias: true
       });
 
