@@ -117,11 +117,11 @@ export type SolarVisualState = {
   darkness: number;
   /** Subtle warm tint near sunrise and sunset. */
   warmth: number;
-  /** Sun position across the map viewport, as percentages. */
+  /** Sun position on a true-north sky dome, as percentages. */
   sunX: number;
   sunY: number;
-  /** The top of the date-specific apparent sun arc, as a percentage. */
-  arcPeakY: number;
+  /** Radial distance of the Sun from the zenith, in percent of the sky-dome radius. */
+  skyRadius: number;
   visible: boolean;
 };
 
@@ -130,32 +130,71 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Converts the astronomical position into presentation values for the map.
- * Brightness uses sin(elevation) as a simple geometric daylight proxy; it does
- * not model cloud cover, terrain occlusion, or local building shadows.
+ * Converts the astronomical azimuth/elevation to a local sky-dome diagram.
+ * The centre is the zenith, the rim is the horizon, and north is at the top.
+ * This is a direction instrument, not a fake geographic position on the map.
  */
 export function getSolarVisualState(metrics: SolarMetrics): SolarVisualState {
   const elevation = Number.isFinite(metrics.elevation) ? metrics.elevation : -90;
   const azimuth = Number.isFinite(metrics.azimuth) ? metrics.azimuth : 180;
-  const maximumElevation = Number.isFinite(metrics.maximumElevation)
-    ? clamp(metrics.maximumElevation, 8, 90)
-    : 45;
+  const elevationRadians = clamp(elevation, 0, 90) * Math.PI / 180;
+  const azimuthRadians = azimuth * Math.PI / 180;
 
-  const elevationRadians = Math.max(0, elevation) * Math.PI / 180;
   const intensity = clamp(Math.sin(elevationRadians), 0, 1);
-  const arcHeight = 30 + 22 * clamp(maximumElevation / 80, 0, 1);
-  const arcPeakY = 77 - arcHeight;
-  const elevationRatio = clamp(elevation / maximumElevation, 0, 1);
+  // A subtle night veil keeps labels legible while clearly expressing the
+  // selected Sun height; it does not pretend to calculate local shade.
+  const darkness = 0.48 * (1 - intensity);
+  const warmth = elevation > 0 && elevation < 18
+    ? 0.16 * (1 - elevation / 18)
+    : 0;
+
+  const skyRadius = 39 * Math.cos(elevationRadians);
+  const sunX = 50 + skyRadius * Math.sin(azimuthRadians);
+  const sunY = 50 - skyRadius * Math.cos(azimuthRadians);
 
   return {
     intensity,
-    darkness: 0.58 * (1 - intensity),
-    warmth: elevation > 0 && elevation < 20 ? 0.18 * (1 - elevation / 20) : 0,
-    sunX: 50 + 40 * Math.sin(azimuth * Math.PI / 180),
-    sunY: 77 - elevationRatio * arcHeight,
-    arcPeakY,
+    darkness,
+    warmth,
+    sunX,
+    sunY,
+    skyRadius,
     visible: elevation > 0
   };
+}
+
+/** Ray-casting point-in-ring test for longitude/latitude coordinates. */
+function pointInRing(lng: number, lat: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const crosses = (yi > lat) !== (yj > lat);
+    if (crosses) {
+      const intersectionLng = ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+      if (lng < intersectionLng) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/**
+ * Tests whether a map point falls inside any projected building-shadow
+ * polygon. Results inherit the shadow model's limits: OSM footprints,
+ * estimated heights and convex-hull geometry.
+ */
+export function isPointInShadow(
+  lng: number,
+  lat: number,
+  shadows: FeatureCollection
+): boolean {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
+  return shadows.features.some((feature) => {
+    const ring = feature.geometry.coordinates[0];
+    return Array.isArray(ring) && ring.length >= 4 && pointInRing(lng, lat, ring);
+  });
 }
 
 /** Monotone-chain convex hull in a local metric (metre) coordinate system. */
@@ -227,7 +266,10 @@ export function makeShadowCollection(
     const height = Number.isFinite(rawHeight) && rawHeight > 0
       ? Math.min(rawHeight, 120)
       : 9;
-    const shadowLength = Math.min(250, height / tangent);
+    // Do not truncate ordinary low-angle shadows at 250 m. A 5 km
+    // safety limit only protects against malformed heights or near-horizon
+    // numerical extremes; the map viewport clips the rendered geometry.
+    const shadowLength = Math.min(5000, height / tangent);
     const east = Math.sin(bearingRad) * shadowLength;
     const north = Math.cos(bearingRad) * shadowLength;
 
