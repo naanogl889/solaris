@@ -8,6 +8,7 @@ import {
   formatClock,
   getSolarMetrics,
   getSolarVisualState,
+  isPointInShadow,
   dateTimeInMadrid,
   getMadridDateTime,
   makeShadowCollection,
@@ -83,6 +84,8 @@ function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureColl
 export default function SolarisExperience() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const solarRef = useRef<ReturnType<typeof getSolarMetrics> | null>(null);
+  const loadBuildingsRef = useRef<((force: boolean) => void) | null>(null);
   const [mounted, setMounted] = useState(false);
   const [date, setDate] = useState("2026-12-27");
   const [time, setTime] = useState("13:00");
@@ -95,6 +98,7 @@ export default function SolarisExperience() {
   const [placeName, setPlaceName] = useState("Sevilla, España");
   const [selectedLocation, setSelectedLocation] = useState(SEVILLE);
   const [dataUpdated, setDataUpdated] = useState(false);
+  const [selectedPoint, setSelectedPoint] = useState<{ lng: number; lat: number } | null>(null);
 
   const heightQuality = useMemo(
     () => buildings.reduce(
@@ -114,8 +118,20 @@ export default function SolarisExperience() {
     [selectedDateTime, selectedLocation]
   );
   const daylight = solar.elevation > 0;
+  solarRef.current = solar;
   const solarVisual = useMemo(() => getSolarVisualState(solar), [solar]);
   const lightPercent = Math.round(solarVisual.intensity * 100);
+  const shadows = useMemo(() => makeShadowCollection(buildings, solar, 5000), [buildings, solar]);
+  const selectedPointShade = useMemo(() => {
+    if (!selectedPoint) return null;
+    if (solar.elevation <= 0) return { title: "Noche", detail: "El Sol está bajo el horizonte." };
+    if (solar.elevation <= 2) return { title: "Sol rasante", detail: "Las sombras son muy largas y el modelo no evalúa este ángulo." };
+    if (!dataUpdated || !buildings.length) return { title: "Sin datos suficientes", detail: "Todavía no hay edificios cargados para esta zona." };
+    return isPointInShadow(selectedPoint.lng, selectedPoint.lat, shadows)
+      ? { title: "Sombra estimada", detail: "El punto cae dentro de la proyección de sombra de uno o más edificios." }
+      : { title: "Sol directo estimado", detail: "No se detecta una sombra de edificio sobre este punto." };
+  }, [selectedPoint, solar.elevation, dataUpdated, buildings.length, shadows]);
+  const solarFetchBucket = `${Math.round(solar.azimuth / 20)}:${Math.floor(solar.elevation / 5)}`;
   const sliderMinutes = minutesFromClock(time);
 
   useEffect(() => {
