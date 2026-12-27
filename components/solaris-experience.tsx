@@ -290,6 +290,14 @@ export default function SolarisExperience() {
           });
 
           map.addSource("solaris-buildings", { type: "geojson", data: EMPTY_GEOJSON as never });
+          // Live vector tiles draw the 3D building layer immediately without
+          // waiting for an Overpass query. Overpass remains a background source
+          // for detailed local shadow geometry and point-level checks.
+          map.addSource("solaris-openfreemap", {
+            type: "vector",
+            url: "https://tiles.openfreemap.org/planet",
+            attribution: "© OpenStreetMap contributors"
+          });
           const shadowCanvas = document.createElement("canvas");
           shadowCanvas.width = 1024;
           shadowCanvas.height = 1024;
@@ -324,19 +332,35 @@ export default function SolarisExperience() {
           }, firstSymbolLayer);
 
           map.addLayer({
-            id: "solaris-buildings-3d",
+            id: "solaris-buildings-3d-live",
             type: "fill-extrusion",
-            source: "solaris-buildings",
+            source: "solaris-openfreemap",
+            "source-layer": "building",
+            minzoom: 14.5,
+            filter: ["!=", ["get", "hide_3d"], true],
             paint: {
-              "fill-extrusion-color": [
-                "match", ["get", "heightSource"],
-                "tag", "#a9beb5",
-                "levels", "#bdc9c2",
-                "#d1d6cf"
+              "fill-extrusion-color": "#b9c9c0",
+              "fill-extrusion-height": [
+                "coalesce",
+                ["to-number", ["get", "render_height"]],
+                9
               ],
-              "fill-extrusion-height": ["get", "height"],
-              "fill-extrusion-base": 0,
-              "fill-extrusion-opacity": 0.9
+              "fill-extrusion-base": [
+                "coalesce",
+                ["to-number", ["get", "render_min_height"]],
+                0
+              ],
+              "fill-extrusion-opacity": 0.92
+            }
+          }, firstSymbolLayer);
+
+          map.on("sourcedata", (event) => {
+            if (
+              event.sourceId === "solaris-openfreemap" &&
+              event.isSourceLoaded &&
+              !disposed
+            ) {
+              setMapMessage("Edificios 3D disponibles · teselas vectoriales OSM");
             }
           });
 
@@ -381,7 +405,7 @@ export default function SolarisExperience() {
             setSelectedPoint({ lng: event.lngLat.lng, lat: event.lngLat.lat });
           });
 
-          setMapMessage("Buscando edificios y calculando sombras…");
+          setMapMessage("Edificios 3D cargando desde teselas vectoriales…");
 
           const loadBuildings = async (force: boolean) => {
             if (map.getZoom() < 14.1) {
@@ -464,8 +488,8 @@ export default function SolarisExperience() {
               redrawShadowRasterRef.current?.();
               setMapMessage(
                 collection.features.length
-                  ? collection.features.length.toLocaleString("es-ES") + " edificios · OSM · alturas de calidad mixta"
-                  : "No se han encontrado edificios en esta vista."
+                  ? collection.features.length.toLocaleString("es-ES") + " geometrías detalladas para sombras · OSM"
+                  : "Edificios 3D visibles; sin geometrías detalladas disponibles para las sombras."
               );
               setDataUpdated(true);
             } catch {
