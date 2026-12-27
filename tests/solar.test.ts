@@ -6,6 +6,7 @@ import {
   getMadridDateTime,
   getSolarMetrics,
   getSolarVisualState,
+  isPointInBuildingShadow,
   isPointInShadow,
   makeShadowCollection,
   type BuildingFeature,
@@ -306,6 +307,68 @@ describe("solar position and shadow geometry", () => {
     ));
 
     assert.ok(summerNoon.skyRadius < winterNoon.skyRadius);
+  });
+
+  it("ray-casts from a selected point towards the Sun and checks building height", () => {
+    const morningSun: SolarMetrics = {
+      elevation: 30,
+      azimuth: 90,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 270,
+      maximumElevation: 76
+    };
+
+    // The sample building is about 9 m east of its western edge.
+    // A point 18 m west is shaded by a 12 m building at 30° elevation;
+    // a point 36 m west is beyond the building's shadow.
+    assert.equal(isPointInBuildingShadow(-5.99220, 37.38805, [sampleBuilding], morningSun), true);
+    assert.equal(isPointInBuildingShadow(-5.99240, 37.38805, [sampleBuilding], morningSun), false);
+
+    const lowSun: SolarMetrics = { ...morningSun, elevation: 10 };
+    assert.equal(isPointInBuildingShadow(-5.99240, 37.38805, [sampleBuilding], lowSun), true);
+  });
+
+  it("does not cast a false shadow through a concave building notch", () => {
+    const originLng = -5.9920;
+    const originLat = 37.3880;
+    const metresPerDegreeLng = 111320 * Math.cos(originLat * Math.PI / 180);
+    const metresPerDegreeLat = 110574;
+    const toLngLat = (east: number, north: number) => [
+      originLng + east / metresPerDegreeLng,
+      originLat + north / metresPerDegreeLat
+    ];
+
+    const concaveBuilding: BuildingFeature = {
+      type: "Feature",
+      id: 2,
+      properties: { height: 15, heightSource: "tag" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          toLngLat(0, 0),
+          toLngLat(20, 0),
+          toLngLat(20, 20),
+          toLngLat(10, 20),
+          toLngLat(10, 10),
+          toLngLat(0, 10),
+          toLngLat(0, 0)
+        ]]
+      }
+    };
+    const northSun: SolarMetrics = {
+      elevation: 35,
+      azimuth: 0,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 180,
+      maximumElevation: 76
+    };
+
+    // The point is inside the convex hull, but its northbound solar ray
+    // passes through the real concave notch instead of a building footprint.
+    const pointInNotch = toLngLat(5, 15);
+    assert.equal(isPointInBuildingShadow(pointInNotch[0], pointInNotch[1], [concaveBuilding], northSun), false);
   });
 
   it("identifies a clicked map point inside and outside estimated shadows", () => {
