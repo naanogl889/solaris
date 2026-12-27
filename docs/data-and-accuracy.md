@@ -84,14 +84,15 @@ La interfaz debe conservar la procedencia y calidad de cada valor.
 
 ### 4. Cálculo de insolación en un punto
 
-Para una mesa, banco o punto de una terraza:
-1. Convertir fecha y hora de Europe/Madrid a un instante UTC.
-2. Calcular el vector solar con latitud/longitud del punto.
-3. Lanzar una prueba de oclusión hacia el sol contra edificios, terreno y vegetación.
-4. Muestrear múltiples puntos del área útil (no sólo el centro).
-5. Agregar fracción de puntos iluminados y duración de sol durante la franja seleccionada.
+**Lo que hace el prototipo actual:** convierte la hora local a UTC, calcula el vector solar y, para un punto seleccionado, lanza un rayo en dirección al Sol contra huellas OSM extruidas como prismas verticales. La capa de sombra del mapa barre la huella de cada edificio según el vector de sombra y conserva mejor patios y entrantes. Ambos cálculos suponen terreno plano y paredes verticales, y las alturas pueden ser estimadas.
 
-La etapa de ray casting debe ejecutarse sobre una estructura espacial optimizada (malla, BVH o representación raster/voxel apropiada). La geometría convexa aproximada del prototipo no sirve para calcular porcentajes de mesas con sol.
+**Lo que falta para una terraza real:**
+1. Incluir terreno, edificios, vegetación, pérgolas y toldos en la misma estructura de oclusión.
+2. Modelar alturas de mesa, bancos, toldos y superficies transitables.
+3. Muestrear múltiples puntos del área útil (no sólo el centro).
+4. Agregar fracción de puntos iluminados y duración de sol durante la franja seleccionada.
+
+La etapa completa de ray casting debe ejecutarse sobre una estructura espacial optimizada (malla, BVH o representación raster/voxel apropiada). El comprobador actual es sólo una primera prueba de visibilidad frente a edificios OSM; no sirve para publicar porcentajes de mesas con sol.
 
 ### 5. Publicación y servicio
 
