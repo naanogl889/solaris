@@ -15,19 +15,20 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 - Consulta de huellas de edificios de OpenStreetMap mediante Overpass, incluyendo edificios situados aguas arriba del Sol para captar sombras que entran en la vista.
 - Búsqueda de direcciones mediante Nominatim.
 - Extrusión 3D de edificios, diferenciando alturas etiquetadas, alturas inferidas por plantas y alturas genéricas.
-- Proyección geométrica de sombras de edificios con longitud dependiente de la altura y la elevación del Sol, incluida la ampliación de consulta hacia el lado desde el que llega la luz.
-- Selección de cualquier punto del mapa para mostrar sombra estimada, sol directo estimado o falta de datos.
+- Capa de sombra georreferenciada que barre cada huella de edificio según el vector solar, conservando mejor entrantes y patios que una envolvente convexa.
+- Consulta ampliada de edificios hacia el lado desde el que llega la luz para captar sombras que entran desde fuera de la vista.
+- Selección de cualquier punto del mapa: comprobación del rayo solar contra huellas de edificios y su altura estimada; distingue también cuando se pulsa sobre un edificio.
 - Indicador visible de procedencia de altura de cada edificio: etiqueta OSM, número de plantas o altura genérica estimada.
 
 ## Precisión y limitaciones
 
-Las sombras actuales son **orientativas**, no una simulación física de precisión. Se desplazan las huellas de edificios en función de la posición solar y de una altura disponible o estimada (incluido un valor por defecto cuando no hay altura). La geometría sombreada se aproxima mediante envolventes convexas; por ello puede sobreestimar patios y entrantes. El comprobador de punto informa sobre esa misma aproximación, no sobre una observación real del terreno.
+Las sombras actuales son **orientativas**, no una simulación física de precisión. La capa del mapa barre la huella de cada edificio según el vector solar y conserva mejor sus entrantes y patios. El comprobador de un punto lanza un rayo hacia el Sol e intersecta las huellas OSM, comparando la altura del rayo con la del edificio. Ambos modelos suponen terreno plano y edificios de paredes verticales, y dependen de la precisión de las huellas y alturas disponibles.
 
 Todavía no se incorporan:
 - Árboles, vegetación, toldos, marquesinas ni mobiliario urbano.
 - Modelos del terreno ni procesamiento PNOA LiDAR.
 - Alturas de edificios contrastadas de forma sistemática.
-- Un cálculo de ray casting para determinar el sol a nivel de cada mesa o punto de una terraza.
+- Ray casting contra un modelo de terreno, LiDAR, árboles, toldos, pérgolas y fachadas no verticales. El ray casting actual solo comprueba edificios OSM con paredes verticales.
 - Porcentajes de superficie o mesas con sol.
 
 Por tanto, el prototipo no debe utilizarse como garantía de insolación de una terraza concreta. La siguiente gran fase es integrar geometría y alturas de alta resolución y validar el resultado frente a ubicaciones reales.
