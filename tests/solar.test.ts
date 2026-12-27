@@ -2,11 +2,31 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   dateTimeInMadrid,
+  formatClock,
   getMadridDateTime,
   getSolarMetrics,
   makeShadowCollection,
-  type BuildingFeature
+  type BuildingFeature,
+  type SolarMetrics
 } from "../lib/solar";
+
+const SEVILLE = { latitude: 37.3886, longitude: -5.9915 };
+
+const sampleBuilding: BuildingFeature = {
+  type: "Feature",
+  id: 1,
+  properties: { height: 12, heightSource: "tag" },
+  geometry: {
+    type: "Polygon",
+    coordinates: [[
+      [-5.9920, 37.3880],
+      [-5.9919, 37.3880],
+      [-5.9919, 37.3881],
+      [-5.9920, 37.3881],
+      [-5.9920, 37.3880]
+    ]]
+  }
+};
 
 describe("Europe/Madrid time handling", () => {
   it("uses summer time (UTC+2) when converting a wall-clock time", () => {
@@ -30,42 +50,120 @@ describe("Europe/Madrid time handling", () => {
   });
 });
 
-describe("solar position and demo shadow model", () => {
-  it("returns a daytime sun position for central Seville in summer", () => {
-    const instant = dateTimeInMadrid("2026-06-21", "14:00");
-    const result = getSolarMetrics(instant, 37.3886, -5.9915);
-    assert.ok(result.elevation > 0);
-    assert.ok(result.azimuth >= 0 && result.azimuth < 360);
-    assert.ok(result.shadowBearing >= 0 && result.shadowBearing < 360);
+describe("solar position and shadow geometry", () => {
+  it("returns degree-based solar coordinates in the correct compass quadrants", () => {
+    const morning = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "10:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    const afternoon = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "18:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    const solarNoon = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "14:20"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+
+    for (const result of [morning, afternoon, solarNoon]) {
+      assert.ok(result.elevation > -10 && result.elevation <= 90, "elevation must be degrees, not converted radians");
+      assert.ok(result.azimuth >= 0 && result.azimuth < 360);
+      assert.ok(result.shadowBearing >= 0 && result.shadowBearing < 360);
+    }
+
+    assert.ok(morning.azimuth > 60 && morning.azimuth < 180, "summer morning sun should be in the eastern half of the sky");
+    assert.ok(afternoon.azimuth > 180 && afternoon.azimuth < 300, "summer afternoon sun should be in the western half of the sky");
+    assert.ok(solarNoon.elevation > 70 && solarNoon.elevation < 80, "Seville's summer-solstice midday elevation should be about 76°");
+    assert.ok(Math.min(solarNoon.shadowBearing, 360 - solarNoon.shadowBearing) < 15, "near solar noon, shadows should point approximately north");
   });
 
-  it("returns no shadow features when the sun is below the horizon", () => {
-    const instant = dateTimeInMadrid("2026-12-21", "23:00");
-    const metrics = getSolarMetrics(instant, 37.3886, -5.9915);
-    const shadows = makeShadowCollection([], metrics, 37.3886);
-    assert.equal(shadows.features.length, 0);
+  it("returns Madrid civil-day sunrise and sunset in both winter and summer", () => {
+    const winter = getSolarMetrics(
+      dateTimeInMadrid("2026-12-21", "12:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    const summer = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "12:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+
+    assert.ok(winter.sunrise && winter.sunset);
+    assert.ok(summer.sunrise && summer.sunset);
+    assert.match(formatClock(winter.sunrise), /^08:/);
+    assert.match(formatClock(winter.sunset), /^(17|18):/);
+    assert.match(formatClock(summer.sunrise), /^(06|07):/);
+    assert.match(formatClock(summer.sunset), /^(21|22):/);
   });
 
-  it("creates an approximate shadow polygon for a daytime building", () => {
-    const building: BuildingFeature = {
-      type: "Feature",
-      id: 1,
-      properties: { height: 12 },
-      geometry: {
-        type: "Polygon",
-        coordinates: [[
-          [-5.9920, 37.3880],
-          [-5.9919, 37.3880],
-          [-5.9919, 37.3881],
-          [-5.9920, 37.3881],
-          [-5.9920, 37.3880]
-        ]]
-      }
+  it("points the shadow exactly opposite the sun", () => {
+    const metrics = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "10:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    assert.ok(Math.abs(((metrics.shadowBearing - metrics.azimuth + 540) % 360) - 180) < 1e-9);
+  });
+
+  it("projects a 12 m eastward shadow eastwards by 12 m, not in an arbitrary direction", () => {
+    const metrics: SolarMetrics = {
+      elevation: 45,
+      azimuth: 270,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 90
     };
-    const metrics = getSolarMetrics(dateTimeInMadrid("2026-06-21", "14:00"), 37.3886, -5.9915);
-    const shadows = makeShadowCollection([building], metrics, 37.3886);
+    const shadows = makeShadowCollection([sampleBuilding], metrics);
     assert.equal(shadows.features.length, 1);
-    assert.equal(shadows.features[0].geometry.type, "Polygon");
-    assert.ok(shadows.features[0].geometry.coordinates[0].length >= 4);
+
+    const shadowRing = shadows.features[0].geometry.coordinates[0];
+    const latitude = 37.38805;
+    const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
+    const localX = (longitude: number) => (longitude + 5.9920) * metresPerDegreeLng;
+    const shadowMinX = Math.min(...shadowRing.map((point) => localX(point[0])));
+    const shadowMaxX = Math.max(...shadowRing.map((point) => localX(point[0])));
+    const buildingMaxX = ( -5.9919 + 5.9920) * metresPerDegreeLng;
+
+    assert.ok(Math.abs(shadowMinX) < 0.05, "shadow must start at the building's west edge");
+    assert.ok(Math.abs((shadowMaxX - buildingMaxX) - 12) < 0.1, "45° elevation and 12 m height produce a 12 m shadow");
+  });
+
+  it("does not invent ground shadows at night or when the sun is almost on the horizon", () => {
+    const night = getSolarMetrics(
+      dateTimeInMadrid("2026-12-21", "23:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    assert.ok(night.elevation < 0);
+    assert.equal(makeShadowCollection([sampleBuilding], night).features.length, 0);
+
+    const lowSun: SolarMetrics = {
+      elevation: 1,
+      azimuth: 90,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 270
+    };
+    assert.equal(makeShadowCollection([sampleBuilding], lowSun).features.length, 0);
+  });
+
+  it("keeps local projected shadow coordinates valid and closed", () => {
+    const metrics: SolarMetrics = {
+      elevation: 35,
+      azimuth: 210,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 30
+    };
+    const shadows = makeShadowCollection([sampleBuilding], metrics);
+    assert.equal(shadows.features.length, 1);
+
+    const ring = shadows.features[0].geometry.coordinates[0];
+    assert.deepEqual(ring[0], ring[ring.length - 1]);
+    assert.ok(ring.every(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat)));
   });
 });
