@@ -135,6 +135,29 @@ describe("solar position and shadow geometry", () => {
     assert.ok(Math.abs((shadowMaxX - buildingMaxX) - 12) < 0.1, "45° elevation and 12 m height produce a 12 m shadow");
   });
 
+  it("projects long low-angle shadows instead of clipping them at 250 metres", () => {
+    const lowAngle: SolarMetrics = {
+      elevation: 2.5,
+      azimuth: 270,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 90,
+      maximumElevation: 76
+    };
+    const shadows = makeShadowCollection([sampleBuilding], lowAngle);
+    assert.equal(shadows.features.length, 1);
+
+    const ring = shadows.features[0].geometry.coordinates[0];
+    const latitude = 37.38805;
+    const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
+    const maxX = Math.max(...ring.map((point) => (point[0] + 5.9920) * metresPerDegreeLng));
+    const baseWidth = 0.0001 * metresPerDegreeLng;
+    const expectedLength = 12 / Math.tan(2.5 * Math.PI / 180);
+
+    assert.ok(maxX - baseWidth > 250, "the projected shadow must exceed the old 250 m hard cap");
+    assert.ok(Math.abs((maxX - baseWidth) - expectedLength) < 1.5);
+  });
+
   it("does not invent ground shadows at night or when the sun is almost on the horizon", () => {
     const night = getSolarMetrics(
       dateTimeInMadrid("2026-12-21", "23:00"),
