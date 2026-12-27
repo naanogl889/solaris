@@ -17,10 +17,13 @@ export type FeatureCollection = {
 };
 
 export type SolarMetrics = {
+  /** Apparent solar elevation in degrees above the horizon. */
   elevation: number;
+  /** Solar azimuth in degrees clockwise from true north (0=N, 90=E, 180=S, 270=W). */
   azimuth: number;
   sunrise: Date | null;
   sunset: Date | null;
+  /** Ground-shadow bearing in degrees clockwise from true north. */
   shadowBearing: number;
 };
 
@@ -29,21 +32,80 @@ export const EMPTY_FEATURES: FeatureCollection = {
   features: []
 };
 
+const MADRID_PARTS_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Madrid",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23"
+});
+
+function getParts(date: Date): Record<string, string> {
+  return Object.fromEntries(
+    MADRID_PARTS_FORMATTER.formatToParts(date)
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+}
+
+/** Offset of Europe/Madrid at this exact instant, in minutes east of UTC. */
+function getMadridUtcOffsetMinutes(date: Date): number {
+  const parts = getParts(date);
+  const localClockAsUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute)
+  );
+  const utcMinute = Math.floor(date.getTime() / 60000) * 60000;
+  return Math.round((localClockAsUtc - utcMinute) / 60000);
+}
+
+function normalizeBearing(degrees: number): number {
+  return ((degrees % 360) + 360) % 360;
+}
+
+/**
+ * SunCalc v2 returns altitude and azimuth in DEGREES (not radians).
+ * Its azimuth is already compass-based: 0° north, 90° east, 180° south.
+ */
 export function getSolarMetrics(date: Date, latitude: number, longitude: number): SolarMetrics {
+  if (
+    !Number.isFinite(date.getTime()) ||
+    !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+    !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+  ) {
+    return {
+      elevation: Number.NaN,
+      azimuth: Number.NaN,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: Number.NaN
+    };
+  }
+
   const position = SunCalc.getPosition(date, latitude, longitude);
-  const times = SunCalc.getTimes(date, latitude, longitude);
-  const elevation = position.altitude * 180 / Math.PI;
-  const sunBearing = ((position.azimuth * 180 / Math.PI + 180) % 360 + 360) % 360;
+  // Pass the observer's actual Madrid UTC offset so sunrise/sunset belong to the
+  // selected Madrid calendar day, regardless of the Vercel server timezone.
+  const utcOffset = getMadridUtcOffsetMinutes(date);
+  const times = SunCalc.getTimes(date, latitude, longitude, 0, utcOffset);
+
+  const elevation = position.altitude;
+  const azimuth = normalizeBearing(position.azimuth);
 
   return {
     elevation,
-    azimuth: sunBearing,
+    azimuth,
     sunrise: times.sunrise,
     sunset: times.sunset,
-    shadowBearing: (sunBearing + 180) % 360
+    shadowBearing: normalizeBearing(azimuth + 180)
   };
 }
 
+/** Monotone-chain convex hull in a local metric (metre) coordinate system. */
 function convexHull(points: number[][]): number[][] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (sorted.length <= 1) return sorted;
@@ -72,65 +134,74 @@ function convexHull(points: number[][]): number[][] {
 }
 
 /**
- * Demo-only shadow polygons. They use estimated building heights and a planar
- * displacement; they are not a LiDAR ray-tracing result.
+ * Approximate ground shadow for vertical buildings with flat roofs.
+ * The footprint is swept away from the Sun by height / tan(solar elevation).
+ * Coordinates are projected to local metres before constructing the hull;
+ * the convex hull is conservative for concave footprints.
  */
 export function makeShadowCollection(
   buildings: BuildingFeature[],
-  metrics: SolarMetrics,
-  latitude: number
+  metrics: SolarMetrics
 ): FeatureCollection {
-  if (metrics.elevation <= 3 || !buildings.length) return EMPTY_FEATURES;
+  // Near/below the horizon, shadow lengths become unbounded and are not useful
+  // at neighbourhood scale. Avoid drawing fictitious, enormous polygons.
+  if (!Number.isFinite(metrics.elevation) || metrics.elevation <= 2 || !buildings.length) {
+    return EMPTY_FEATURES;
+  }
 
-  const altitude = metrics.elevation * Math.PI / 180;
-  const bearing = metrics.shadowBearing * Math.PI / 180;
-  const cosLatitude = Math.max(0.2, Math.cos(latitude * Math.PI / 180));
+  const altitudeRad = metrics.elevation * Math.PI / 180;
+  const bearingRad = metrics.shadowBearing * Math.PI / 180;
+  const tangent = Math.tan(altitudeRad);
+  if (!Number.isFinite(tangent) || tangent <= 0) return EMPTY_FEATURES;
+
   const result: BuildingFeature[] = [];
 
   for (const building of buildings) {
     const ring = building.geometry.coordinates[0];
     if (!ring || ring.length < 4) continue;
 
-    const height = Math.max(3, building.properties.height || 9);
-    const length = Math.min(220, height / Math.tan(altitude));
-    const east = Math.sin(bearing) * length;
-    const north = Math.cos(bearing) * length;
-    const deltaLng = east / (111320 * cosLatitude);
-    const deltaLat = north / 110540;
+    const openRing = ring.slice(0, -1);
+    if (openRing.length < 3 || openRing.some((point) =>
+      !Number.isFinite(point[0]) || !Number.isFinite(point[1])
+    )) continue;
 
-    const points = ring.map((point) => [point[0], point[1]]);
-    for (const point of ring) points.push([point[0] + deltaLng, point[1] + deltaLat]);
+    const originLng = openRing.reduce((sum, point) => sum + point[0], 0) / openRing.length;
+    const originLat = openRing.reduce((sum, point) => sum + point[1], 0) / openRing.length;
+    const metresPerDegreeLng = 111320 * Math.max(0.01, Math.cos(originLat * Math.PI / 180));
+    const metresPerDegreeLat = 110574;
 
-    const hull = convexHull(points);
-    if (hull.length < 4) continue;
+    const rawHeight = Number(building.properties.height);
+    const height = Number.isFinite(rawHeight) && rawHeight > 0
+      ? Math.min(rawHeight, 120)
+      : 9;
+    const shadowLength = Math.min(250, height / tangent);
+    const east = Math.sin(bearingRad) * shadowLength;
+    const north = Math.cos(bearingRad) * shadowLength;
+
+    const footprintMeters = openRing.map((point) => [
+      (point[0] - originLng) * metresPerDegreeLng,
+      (point[1] - originLat) * metresPerDegreeLat
+    ]);
+    const sweptPoints = footprintMeters.concat(
+      footprintMeters.map((point) => [point[0] + east, point[1] + north])
+    );
+    const hullMeters = convexHull(sweptPoints);
+    if (hullMeters.length < 4) continue;
+
+    const hullLngLat = hullMeters.map((point) => [
+      originLng + point[0] / metresPerDegreeLng,
+      originLat + point[1] / metresPerDegreeLat
+    ]);
 
     result.push({
       type: "Feature",
       id: building.id,
-      properties: { height },
-      geometry: { type: "Polygon", coordinates: [hull] }
+      properties: { height, heightSource: building.properties.heightSource, name: building.properties.name },
+      geometry: { type: "Polygon", coordinates: [hullLngLat] }
     });
   }
 
   return { type: "FeatureCollection", features: result };
-}
-
-const MADRID_PARTS_FORMATTER = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Madrid",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23"
-});
-
-function getParts(date: Date): Record<string, string> {
-  return Object.fromEntries(
-    MADRID_PARTS_FORMATTER.formatToParts(date)
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, part.value])
-  );
 }
 
 export function getMadridDateTime(date: Date = new Date()): { date: string; time: string } {
