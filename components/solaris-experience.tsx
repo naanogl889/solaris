@@ -188,13 +188,14 @@ export default function SolarisExperience() {
           const west = bounds.getWest().toFixed(5);
           const north = bounds.getNorth().toFixed(5);
           const east = bounds.getEast().toFixed(5);
-          const query = '[out:json][timeout:25];(way["building"](' + south + "," + west + "," + north + "," + east + '););out geom tags;';
-
           setLoadingBuildings(true);
           try {
-            const response = await fetch(
-              "https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query)
-            );
+            const apiUrl = new URL("/api/buildings", window.location.origin);
+            apiUrl.searchParams.set("south", south);
+            apiUrl.searchParams.set("west", west);
+            apiUrl.searchParams.set("north", north);
+            apiUrl.searchParams.set("east", east);
+            const response = await fetch(apiUrl.toString());
             if (!response.ok) throw new Error("Overpass respondió con " + response.status);
             const payload = await response.json() as { elements?: Array<Record<string, unknown>> };
             if (disposed || currentRequest !== requestSequence) return;
@@ -247,8 +248,7 @@ export default function SolarisExperience() {
 
     setSearching(true);
     try {
-      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=es&q=" + encodeURIComponent(query + ", Sevilla, España");
-      const response = await fetch(url);
+      const response = await fetch("/api/geocode?q=" + encodeURIComponent(query));
       if (!response.ok) throw new Error("No se ha podido buscar la dirección.");
       const results = await response.json() as Array<{ lat: string; lon: string; display_name: string }>;
       if (!results.length) {
