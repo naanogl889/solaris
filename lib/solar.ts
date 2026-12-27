@@ -198,6 +198,23 @@ export function isPointInShadow(
 }
 
 /**
+ * Checks whether a selected map coordinate lies inside an OSM building
+ * footprint. Such a point is not a ground-level terrace/seat and should not
+ * be labelled as sunlit or shaded ground.
+ */
+export function isPointInsideBuildingFootprint(
+  lng: number,
+  lat: number,
+  buildings: BuildingFeature[]
+): boolean {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
+  return buildings.some((building) => {
+    const ring = building.geometry.coordinates[0];
+    return Array.isArray(ring) && ring.length >= 4 && pointInRing(lng, lat, ring);
+  });
+}
+
+/**
  * Direct-ray visibility test for a ground point against vertical building
  * prisms. The ray is cast from the point towards the Sun in a local east/north
  * metric plane. A building blocks the Sun when the ray reaches its footprint
