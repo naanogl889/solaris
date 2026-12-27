@@ -5,6 +5,7 @@ import {
   formatClock,
   getMadridDateTime,
   getSolarMetrics,
+  getSolarVisualState,
   makeShadowCollection,
   type BuildingFeature,
   type SolarMetrics
@@ -115,7 +116,8 @@ describe("solar position and shadow geometry", () => {
       azimuth: 270,
       sunrise: null,
       sunset: null,
-      shadowBearing: 90
+      shadowBearing: 90,
+      maximumElevation: 76
     };
     const shadows = makeShadowCollection([sampleBuilding], metrics);
     assert.equal(shadows.features.length, 1);
@@ -146,9 +148,65 @@ describe("solar position and shadow geometry", () => {
       azimuth: 90,
       sunrise: null,
       sunset: null,
-      shadowBearing: 270
+      shadowBearing: 270,
+      maximumElevation: 76
     };
     assert.equal(makeShadowCollection([sampleBuilding], lowSun).features.length, 0);
+  });
+
+  it("moves the sun from east to west and increases map light with solar elevation", () => {
+    const morningMetrics = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "10:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    const middayMetrics = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "14:20"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    const afternoonMetrics = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "18:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+
+    const morning = getSolarVisualState(morningMetrics);
+    const midday = getSolarVisualState(middayMetrics);
+    const afternoon = getSolarVisualState(afternoonMetrics);
+
+    assert.ok(morning.sunX > afternoon.sunX, "the Sun should travel from the eastern/right side to the western/left side");
+    assert.ok(midday.intensity > morning.intensity, "map illumination should rise as the Sun climbs");
+    assert.ok(midday.darkness < morning.darkness, "the map should be brighter around solar noon");
+    assert.ok(morning.visible && midday.visible && afternoon.visible);
+    assert.ok(midday.sunY < morning.sunY, "the Sun should be higher on its arc near solar noon");
+  });
+
+  it("dims the map when the Sun is below the horizon and uses a higher summer arc", () => {
+    const nightMetrics = getSolarMetrics(
+      dateTimeInMadrid("2026-12-21", "23:00"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    const summerNoonMetrics = getSolarMetrics(
+      dateTimeInMadrid("2026-06-21", "14:20"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+    const winterNoonMetrics = getSolarMetrics(
+      dateTimeInMadrid("2026-12-21", "13:20"),
+      SEVILLE.latitude,
+      SEVILLE.longitude
+    );
+
+    const night = getSolarVisualState(nightMetrics);
+    const summer = getSolarVisualState(summerNoonMetrics);
+    const winter = getSolarVisualState(winterNoonMetrics);
+
+    assert.equal(night.intensity, 0);
+    assert.equal(night.visible, false);
+    assert.ok(night.darkness > summer.darkness);
+    assert.ok(summer.sunY < winter.sunY, "summer's higher noon Sun should follow a higher arc than winter's");
   });
 
   it("keeps local projected shadow coordinates valid and closed", () => {
@@ -157,7 +215,8 @@ describe("solar position and shadow geometry", () => {
       azimuth: 210,
       sunrise: null,
       sunset: null,
-      shadowBearing: 30
+      shadowBearing: 30,
+      maximumElevation: 76
     };
     const shadows = makeShadowCollection([sampleBuilding], metrics);
     assert.equal(shadows.features.length, 1);
