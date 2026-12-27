@@ -8,12 +8,15 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 - Interfaz web en español, adaptable a escritorio y móvil.
 - Mapa 3D navegable con fecha y hora seleccionables.
-- Cálculo de elevación, azimut, salida y puesta de sol.
-- Recorrido temporal en pasos de 15 minutos.
-- Consulta de huellas de edificios de OpenStreetMap mediante Overpass.
+- Posición solar calculada para fecha, hora y coordenadas locales de Europe/Madrid.
+- Brújula celeste con azimut y elevación reales (norte arriba, este a la derecha y el cenit en el centro).
+- Recorrido temporal en pasos de 15 minutos con transición animada del marcador solar.
+- Luminosidad ambiental del mapa adaptada a la elevación solar; el indicador representa intensidad geométrica teórica, no superficie iluminada.
+- Consulta de huellas de edificios de OpenStreetMap mediante Overpass, incluyendo edificios situados aguas arriba del Sol para captar sombras que entran en la vista.
 - Búsqueda de direcciones mediante Nominatim.
-- Extrusión 3D de edificios, con altura basada en etiquetas OSM cuando están disponibles.
-- Capa demostrativa de sombras aproximadas.
+- Extrusión 3D de edificios, diferenciando alturas etiquetadas, alturas inferidas por plantas y alturas genéricas.
+- Proyección geométrica de sombras de edificios con longitud dependiente de la altura y la elevación del Sol.
+- Selección de cualquier punto del mapa para mostrar sombra estimada, sol directo estimado o falta de datos.
 - Indicador visible de procedencia de altura de cada edificio: etiqueta OSM, número de plantas o altura genérica estimada.
 
 ## Precisión y limitaciones
