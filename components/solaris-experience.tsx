@@ -161,7 +161,10 @@ export default function SolarisExperience() {
     let disposed = false;
     let activeMap: MapLibreMap | null = null;
     let lastFetchCenter: { lng: number; lat: number } | null = null;
+    let lastFetchSunAzimuth: number | null = null;
+    let lastFetchShadowReach: number | null = null;
     let requestSequence = 0;
+    let resizeObserver: ResizeObserver | null = null;
 
     async function initialiseMap() {
       if (!mapContainerRef.current) return;
@@ -169,21 +172,20 @@ export default function SolarisExperience() {
         const maplibre = await import("maplibre-gl");
         if (disposed || !mapContainerRef.current) return;
 
-        // Next.js 16 uses Turbopack by default. MapLibre GL JS v6 needs an
-        // explicit worker URL so the map renderer can start in production.
         maplibre.setWorkerUrl(
           new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString()
         );
 
         const map = new maplibre.Map({
-        container: mapContainerRef.current,
-        style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
-        center: [SEVILLE.lng, SEVILLE.lat],
-        zoom: 16.2,
-        pitch: 48,
-        bearing: 0,
-        maxPitch: 65,
-      });
+          container: mapContainerRef.current,
+          style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+          center: [SEVILLE.lng, SEVILLE.lat],
+          zoom: 16.2,
+          pitch: 45,
+          bearing: 0,
+          maxPitch: 60,
+          minZoom: 13.5
+        });
 
         activeMap = map;
         mapRef.current = map;
@@ -203,78 +205,155 @@ export default function SolarisExperience() {
           });
 
           map.addSource("solaris-buildings", { type: "geojson", data: EMPTY_GEOJSON as never });
-        map.addSource("solaris-shadows", { type: "geojson", data: EMPTY_GEOJSON as never });
+          map.addSource("solaris-shadows", { type: "geojson", data: EMPTY_GEOJSON as never });
+          map.addSource("solaris-selection", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: [] } as never
+          });
 
-        map.addLayer({
-          id: "solaris-shadows-fill",
-          type: "fill",
-          source: "solaris-shadows",
-          paint: {
-            "fill-color": "#263b43",
-            "fill-opacity": 0.30,
-            "fill-outline-color": "#243840"
-          }
+          map.addLayer({
+            id: "solaris-shadows-fill",
+            type: "fill",
+            source: "solaris-shadows",
+            paint: {
+              "fill-color": "#263b43",
+              // Strongest where a measured OSM height exists; lighter where
+              // the source height is inferred or generic.
+              "fill-opacity": [
+                "match", ["get", "heightSource"],
+                "tag", 0.34,
+                "levels", 0.25,
+                0.15
+              ],
+              "fill-outline-color": "#243840"
+            }
+          });
+
+          map.addLayer({
+            id: "solaris-buildings-3d",
+            type: "fill-extrusion",
+            source: "solaris-buildings",
+            paint: {
+              "fill-extrusion-color": [
+                "match", ["get", "heightSource"],
+                "tag", "#a9beb5",
+                "levels", "#bdc9c2",
+                "#d1d6cf"
+              ],
+              "fill-extrusion-height": ["get", "height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-opacity": 0.9
+            }
+          });
+
+          map.addLayer({
+            id: "solaris-selected-point",
+            type: "circle",
+            source: "solaris-selection",
+            paint: {
+              "circle-radius": 8,
+              "circle-color": "#e5ae5b",
+              "circle-stroke-color": "#fffdf5",
+              "circle-stroke-width": 2.5,
+              "circle-opacity": 1
+            }
+          });
+
+          map.getCanvas().style.cursor = "crosshair";
+          map.on("click", (event) => {
+            setSelectedPoint({ lng: event.lngLat.lng, lat: event.lngLat.lat });
+          });
+
+          setMapMessage("Buscando edificios y calculando sombras…");
+
+          const loadBuildings = async (force: boolean) => {
+            if (map.getZoom() < 14.1) {
+              setBuildings([]);
+              setDataUpdated(false);
+              setMapMessage("Acércate un poco más para consultar las sombras de edificios.");
+              (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              (map.getSource("solaris-shadows") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              return;
+            }
+
+            const center = map.getCenter();
+            const bounds = map.getBounds();
+            const currentSolar = solarRef.current;
+            const elevation = currentSolar?.elevation ?? -1;
+            const azimuth = currentSolar?.azimuth ?? 180;
+            const elevationRadians = Math.max(2.1, elevation) * Math.PI / 180;
+            const shadowReach = elevation > 2
+              ? Math.min(3500, Math.max(300, 120 / Math.tan(elevationRadians)))
+              : 300;
+
+            const angularDifference = (a: number, b: number) => {
+              const difference = Math.abs(a - b) % 360;
+              return Math.min(difference, 360 - difference);
+            };
+            const movedEnough = !lastFetchCenter ||
+              Math.hypot(center.lng - lastFetchCenter.lng, center.lat - lastFetchCenter.lat) >= 0.0032;
+            const sunChangedEnough = lastFetchSunAzimuth === null ||
+              angularDifference(azimuth, lastFetchSunAzimuth) >= 18 ||
+              lastFetchShadowReach === null ||
+              Math.abs(shadowReach - lastFetchShadowReach) >= 250;
+
+            if (!force && !movedEnough && !sunChangedEnough) return;
+
+            const metresPerDegreeLng = 111320 * Math.max(0.15, Math.cos(center.lat * Math.PI / 180));
+            const sunEast = Math.sin(azimuth * Math.PI / 180) * shadowReach;
+            const sunNorth = Math.cos(azimuth * Math.PI / 180) * shadowReach;
+
+            // Request buildings up-sun from the viewport so their shadows can
+            // enter the visible area. The margin follows the actual Sun vector.
+            const south = bounds.getSouth() + Math.min(0, sunNorth) / 110574;
+            const north = bounds.getNorth() + Math.max(0, sunNorth) / 110574;
+            const west = bounds.getWest() + Math.min(0, sunEast) / metresPerDegreeLng;
+            const east = bounds.getEast() + Math.max(0, sunEast) / metresPerDegreeLng;
+
+            if ((north - south) > 0.079 || (east - west) > 0.079) {
+              setMapMessage("Acércate para calcular las sombras con detalle.");
+              return;
+            }
+
+            lastFetchCenter = { lng: center.lng, lat: center.lat };
+            lastFetchSunAzimuth = azimuth;
+            lastFetchShadowReach = shadowReach;
+            const currentRequest = ++requestSequence;
+            setLoadingBuildings(true);
+
+            try {
+              const apiUrl = new URL("/api/buildings", window.location.origin);
+              apiUrl.searchParams.set("south", south.toFixed(5));
+              apiUrl.searchParams.set("west", west.toFixed(5));
+              apiUrl.searchParams.set("north", north.toFixed(5));
+              apiUrl.searchParams.set("east", east.toFixed(5));
+              const response = await fetch(apiUrl.toString());
+              if (!response.ok) throw new Error("Overpass respondió con " + response.status);
+              const payload = await response.json() as { elements?: Array<Record<string, unknown>> };
+              if (disposed || currentRequest !== requestSequence) return;
+
+              const collection = osmWaysToGeoJSON(payload.elements || []);
+              setBuildings(collection.features);
+              (map.getSource("solaris-buildings") as GeoJSONSource).setData(collection as never);
+              setMapMessage(
+                collection.features.length
+                  ? collection.features.length.toLocaleString("es-ES") + " edificios · OSM · alturas de calidad mixta"
+                  : "No se han encontrado edificios en esta vista."
+              );
+              setDataUpdated(true);
+            } catch {
+              if (disposed || currentRequest !== requestSequence) return;
+              setMapMessage("No se han podido cargar los edificios. El mapa base sigue disponible.");
+            } finally {
+              if (!disposed && currentRequest === requestSequence) setLoadingBuildings(false);
+            }
+          };
+
+          loadBuildingsRef.current = (force) => { void loadBuildings(force); };
+          void loadBuildings(true);
+          map.on("moveend", () => void loadBuildings(false));
+          map.on("zoomend", () => void loadBuildings(false));
         });
-
-        map.addLayer({
-          id: "solaris-buildings-3d",
-          type: "fill-extrusion",
-          source: "solaris-buildings",
-          paint: {
-            "fill-extrusion-color": "#b9c9c4",
-            "fill-extrusion-height": ["get", "height"],
-            "fill-extrusion-base": 0,
-            "fill-extrusion-opacity": 0.88
-          }
-        });
-
-        setMapMessage("Buscando edificios de OpenStreetMap…");
-
-        const loadBuildings = async (force: boolean) => {
-          const center = map.getCenter();
-          if (!force && lastFetchCenter) {
-            const distance = Math.hypot(center.lng - lastFetchCenter.lng, center.lat - lastFetchCenter.lat);
-            if (distance < 0.0032) return;
-          }
-          lastFetchCenter = { lng: center.lng, lat: center.lat };
-          const currentRequest = ++requestSequence;
-          const bounds = map.getBounds();
-          const south = bounds.getSouth().toFixed(5);
-          const west = bounds.getWest().toFixed(5);
-          const north = bounds.getNorth().toFixed(5);
-          const east = bounds.getEast().toFixed(5);
-          setLoadingBuildings(true);
-          try {
-            const apiUrl = new URL("/api/buildings", window.location.origin);
-            apiUrl.searchParams.set("south", south);
-            apiUrl.searchParams.set("west", west);
-            apiUrl.searchParams.set("north", north);
-            apiUrl.searchParams.set("east", east);
-            const response = await fetch(apiUrl.toString());
-            if (!response.ok) throw new Error("Overpass respondió con " + response.status);
-            const payload = await response.json() as { elements?: Array<Record<string, unknown>> };
-            if (disposed || currentRequest !== requestSequence) return;
-
-            const collection = osmWaysToGeoJSON(payload.elements || []);
-            setBuildings(collection.features);
-            (map.getSource("solaris-buildings") as GeoJSONSource).setData(collection as never);
-            setMapMessage(
-              collection.features.length
-                ? collection.features.length.toLocaleString("es-ES") + " edificios · datos OpenStreetMap"
-                : "No se han encontrado edificios en esta vista."
-            );
-            setDataUpdated(true);
-          } catch {
-            if (disposed || currentRequest !== requestSequence) return;
-            setMapMessage("No se han podido cargar los edificios. El mapa base sigue disponible.");
-          } finally {
-            if (!disposed && currentRequest === requestSequence) setLoadingBuildings(false);
-          }
-        };
-
-        void loadBuildings(true);
-        map.on("moveend", () => void loadBuildings(false));
-      });
 
         map.on("error", (event) => {
           if (!disposed) {
@@ -294,10 +373,10 @@ export default function SolarisExperience() {
       }
     }
 
-    let resizeObserver: ResizeObserver | null = null;
     void initialiseMap();
     return () => {
       disposed = true;
+      loadBuildingsRef.current = null;
       resizeObserver?.disconnect();
       activeMap?.remove();
       mapRef.current = null;
@@ -305,11 +384,31 @@ export default function SolarisExperience() {
   }, []);
 
   useEffect(() => {
+    if (!loadBuildingsRef.current) return;
+    loadBuildingsRef.current(false);
+  }, [solarFetchBucket]);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getSource("solaris-shadows")) return;
-    const shadows = makeShadowCollection(buildings, solar);
     (map.getSource("solaris-shadows") as GeoJSONSource).setData(shadows as never);
-  }, [buildings, solar, selectedLocation.lat]);
+  }, [shadows]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getSource("solaris-selection")) return;
+    const selection = selectedPoint
+      ? {
+          type: "FeatureCollection",
+          features: [{
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [selectedPoint.lng, selectedPoint.lat] },
+            properties: {}
+          }]
+        }
+      : { type: "FeatureCollection", features: [] };
+    (map.getSource("solaris-selection") as GeoJSONSource).setData(selection as never);
+  }, [selectedPoint]);
 
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
