@@ -11,7 +11,6 @@ import {
   isPointInBuildingShadow,
   dateTimeInMadrid,
   getMadridDateTime,
-  makeShadowCollection,
   type BuildingFeature,
   type FeatureCollection
 } from "@/lib/solar";
@@ -207,7 +206,9 @@ export default function SolarisExperience() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const solarRef = useRef<ReturnType<typeof getSolarMetrics> | null>(null);
+  const buildingsRef = useRef<BuildingFeature[]>([]);
   const loadBuildingsRef = useRef<((force: boolean) => void) | null>(null);
+  const redrawShadowRasterRef = useRef<(() => void) | null>(null);
   const [mounted, setMounted] = useState(false);
   const [date, setDate] = useState("2026-12-27");
   const [time, setTime] = useState("13:00");
@@ -243,7 +244,6 @@ export default function SolarisExperience() {
   solarRef.current = solar;
   const solarVisual = useMemo(() => getSolarVisualState(solar), [solar]);
   const lightPercent = Math.round(solarVisual.intensity * 100);
-  const shadows = useMemo(() => makeShadowCollection(buildings, solar, 5000), [buildings, solar]);
   const selectedPointShade = useMemo(() => {
     if (!selectedPoint) return null;
     if (solar.elevation <= 0) return { title: "Noche", detail: "El Sol está bajo el horizonte." };
@@ -316,7 +316,12 @@ export default function SolarisExperience() {
 
         if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
           resizeObserver = new ResizeObserver(() => {
-            if (!disposed) map.resize();
+            if (!disposed) {
+              map.resize();
+              window.requestAnimationFrame(() => {
+                if (!disposed) redrawShadowRasterRef.current?.();
+              });
+            }
           });
           resizeObserver.observe(mapContainerRef.current);
         }
@@ -328,29 +333,38 @@ export default function SolarisExperience() {
           });
 
           map.addSource("solaris-buildings", { type: "geojson", data: EMPTY_GEOJSON as never });
-          map.addSource("solaris-shadows", { type: "geojson", data: EMPTY_GEOJSON as never });
+          const shadowCanvas = document.createElement("canvas");
+          shadowCanvas.width = 1024;
+          shadowCanvas.height = 1024;
+          const initialBounds = map.getBounds();
+          const canvasCoordinates: [[number, number], [number, number], [number, number], [number, number]] = [
+            [initialBounds.getWest(), initialBounds.getNorth()],
+            [initialBounds.getEast(), initialBounds.getNorth()],
+            [initialBounds.getEast(), initialBounds.getSouth()],
+            [initialBounds.getWest(), initialBounds.getSouth()]
+          ];
+          map.addSource("solaris-shadow-raster", {
+            type: "canvas",
+            canvas: shadowCanvas,
+            animate: false,
+            coordinates: canvasCoordinates
+          });
           map.addSource("solaris-selection", {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] } as never
           });
 
+          const firstSymbolLayer = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
           map.addLayer({
-            id: "solaris-shadows-fill",
-            type: "fill",
-            source: "solaris-shadows",
+            id: "solaris-shadows-raster",
+            type: "raster",
+            source: "solaris-shadow-raster",
             paint: {
-              "fill-color": "#263b43",
-              // Strongest where a measured OSM height exists; lighter where
-              // the source height is inferred or generic.
-              "fill-opacity": [
-                "match", ["get", "heightSource"],
-                "tag", 0.34,
-                "levels", 0.25,
-                0.15
-              ],
-              "fill-outline-color": "#243840"
+              "raster-opacity": 0.34,
+              "raster-fade-duration": 0,
+              "raster-resampling": "nearest"
             }
-          });
+          }, firstSymbolLayer);
 
           map.addLayer({
             id: "solaris-buildings-3d",
@@ -368,6 +382,29 @@ export default function SolarisExperience() {
               "fill-extrusion-opacity": 0.9
             }
           });
+
+          const shadowSource = map.getSource("solaris-shadow-raster") as unknown as CanvasShadowSource;
+          const redrawShadowRaster = () => {
+            const bounds = map.getBounds();
+            shadowSource.setCoordinates([
+              [bounds.getWest(), bounds.getNorth()],
+              [bounds.getEast(), bounds.getNorth()],
+              [bounds.getEast(), bounds.getSouth()],
+              [bounds.getWest(), bounds.getSouth()]
+            ]);
+            paintShadowMask(shadowCanvas, buildingsRef.current, solarRef.current, {
+              west: bounds.getWest(),
+              south: bounds.getSouth(),
+              east: bounds.getEast(),
+              north: bounds.getNorth()
+            });
+            // CanvasSource is static for performance; play/pause requests a
+            // single texture refresh after each new solar/map/building state.
+            shadowSource.play();
+            map.triggerRepaint();
+            window.requestAnimationFrame(() => shadowSource.pause());
+          };
+          redrawShadowRasterRef.current = redrawShadowRaster;
 
           map.addLayer({
             id: "solaris-selected-point",
@@ -391,11 +428,12 @@ export default function SolarisExperience() {
 
           const loadBuildings = async (force: boolean) => {
             if (map.getZoom() < 14.1) {
+              buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
               setMapMessage("Acércate un poco más para consultar las sombras de edificios.");
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
-              (map.getSource("solaris-shadows") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              redrawShadowRasterRef.current?.();
               return;
             }
 
@@ -434,10 +472,11 @@ export default function SolarisExperience() {
             const east = bounds.getEast() + Math.max(0, sunEast) / metresPerDegreeLng;
 
             if ((north - south) > 0.079 || (east - west) > 0.079) {
+              buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
-              (map.getSource("solaris-shadows") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              redrawShadowRasterRef.current?.();
               setMapMessage("Acércate para calcular las sombras con detalle.");
               return;
             }
@@ -460,8 +499,10 @@ export default function SolarisExperience() {
               if (disposed || currentRequest !== requestSequence) return;
 
               const collection = osmWaysToGeoJSON(payload.elements || []);
+              buildingsRef.current = collection.features;
               setBuildings(collection.features);
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(collection as never);
+              redrawShadowRasterRef.current?.();
               setMapMessage(
                 collection.features.length
                   ? collection.features.length.toLocaleString("es-ES") + " edificios · OSM · alturas de calidad mixta"
@@ -470,10 +511,11 @@ export default function SolarisExperience() {
               setDataUpdated(true);
             } catch {
               if (disposed || currentRequest !== requestSequence) return;
+              buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
-              (map.getSource("solaris-shadows") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              redrawShadowRasterRef.current?.();
               setMapMessage("No se han podido cargar los edificios. El mapa base sigue disponible.");
             } finally {
               if (!disposed && currentRequest === requestSequence) setLoadingBuildings(false);
@@ -482,8 +524,14 @@ export default function SolarisExperience() {
 
           loadBuildingsRef.current = (force) => { void loadBuildings(force); };
           void loadBuildings(true);
-          map.on("moveend", () => void loadBuildings(false));
-          map.on("zoomend", () => void loadBuildings(false));
+          map.on("moveend", () => {
+            redrawShadowRaster();
+            void loadBuildings(false);
+          });
+          map.on("zoomend", () => {
+            redrawShadowRaster();
+            void loadBuildings(false);
+          });
         });
 
         map.on("error", (event) => {
@@ -508,6 +556,7 @@ export default function SolarisExperience() {
     return () => {
       disposed = true;
       loadBuildingsRef.current = null;
+      redrawShadowRasterRef.current = null;
       resizeObserver?.disconnect();
       activeMap?.remove();
       mapRef.current = null;
@@ -520,10 +569,8 @@ export default function SolarisExperience() {
   }, [solarFetchBucket]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !map.getSource("solaris-shadows")) return;
-    (map.getSource("solaris-shadows") as GeoJSONSource).setData(shadows as never);
-  }, [shadows]);
+    redrawShadowRasterRef.current?.();
+  }, [buildings, solar]);
 
   useEffect(() => {
     const map = mapRef.current;
