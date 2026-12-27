@@ -7,6 +7,7 @@ import {
   EMPTY_FEATURES,
   formatClock,
   getSolarMetrics,
+  getSolarVisualState,
   dateTimeInMadrid,
   getMadridDateTime,
   makeShadowCollection,
@@ -113,6 +114,8 @@ export default function SolarisExperience() {
     [selectedDateTime, selectedLocation]
   );
   const daylight = solar.elevation > 0;
+  const solarVisual = useMemo(() => getSolarVisualState(solar), [solar]);
+  const lightPercent = Math.round(solarVisual.intensity * 100);
   const sliderMinutes = minutesFromClock(time);
 
   useEffect(() => {
@@ -491,9 +494,31 @@ export default function SolarisExperience() {
 
         <div className="map-panel">
           <div ref={mapContainerRef} className="map-canvas" aria-label="Mapa 3D interactivo de Sevilla" />
+          <div className="map-lighting" style={{ opacity: solarVisual.darkness }} aria-hidden="true" />
+          <div className="map-golden-hour" style={{ opacity: solarVisual.warmth }} aria-hidden="true" />
+          <div className="map-solar-visual" aria-hidden="true">
+            <svg className="map-solar-path" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <path d={`M 10 77 Q 50 ${2 * solarVisual.arcPeakY - 77} 90 77`} />
+            </svg>
+            {solarVisual.visible && (
+              <div
+                className="map-sun-orb"
+                style={{ left: `${solarVisual.sunX}%`, top: `${solarVisual.sunY}%` }}
+              >
+                <span>☀</span>
+              </div>
+            )}
+          </div>
           <div className="map-top-label">
             <span className="map-label-kicker">EXPLORANDO</span>
             <strong>{placeName}</strong>
+            <div className="map-light-reading">
+              <span>LUZ SOLAR ESTIMADA</span>
+              <strong>{lightPercent}%</strong>
+            </div>
+            <div className="map-light-meter">
+              <span style={{ width: `${lightPercent}%` }} />
+            </div>
           </div>
           <div className="map-date-chip">
             <span className="map-chip-sun">☼</span>
