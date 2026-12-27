@@ -43,6 +43,7 @@ Comprobaciones:
 
 ```bash
 npm run typecheck
+npm test
 npm run build
 ```
 
@@ -58,6 +59,8 @@ npm run build
 Las consultas a Overpass y Nominatim se realizan a través de rutas del servidor Next.js en `/api/buildings` y `/api/geocode`. Las consultas de edificios validan el tamaño del área y utilizan caché.
 
 ## Próximas fases
+
+La tercera cobertura PNOA-LiDAR (2022–2025) ya publica Andalucía con clasificación NPC02. Su ficha describe ficheros LAZ de 1 × 1 km y densidad nominal de 5 puntos/m². El diseño de integración y sus límites están documentados en [docs/data-and-accuracy.md](docs/data-and-accuracy.md).
 
 1. Validar orientación solar y sombras en ubicaciones de Sevilla.
 2. Incorporar geometría de edificios y alturas verificadas.
