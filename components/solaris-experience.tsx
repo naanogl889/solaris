@@ -9,6 +9,7 @@ import {
   getSolarMetrics,
   getSolarVisualState,
   isPointInBuildingShadow,
+  isPointInsideBuildingFootprint,
   dateTimeInMadrid,
   getMadridDateTime,
   type BuildingFeature,
@@ -250,6 +251,9 @@ export default function SolarisExperience() {
     if (solar.elevation <= 2) return { title: "Sol rasante", detail: "Las sombras son muy largas y el modelo no evalúa este ángulo." };
     if (loadingBuildings) return { title: "Actualizando datos", detail: "Estamos cargando los edificios que pueden proyectar sombra sobre esta vista." };
     if (!dataUpdated || !buildings.length) return { title: "Sin datos suficientes", detail: "Todavía no hay edificios cargados para esta zona." };
+    if (isPointInsideBuildingFootprint(selectedPoint.lng, selectedPoint.lat, buildings)) {
+      return { title: "Dentro de un edificio", detail: "Este punto no representa una zona de suelo o una mesa; selecciona una ubicación libre." };
+    }
     return isPointInBuildingShadow(selectedPoint.lng, selectedPoint.lat, buildings, solar)
       ? { title: "Sombra estimada", detail: "El rayo solar hacia este punto intersecta la huella de un edificio por debajo de su altura." }
       : { title: "Sol directo estimado", detail: "No se detecta un edificio que bloquee el rayo solar hacia este punto." };
