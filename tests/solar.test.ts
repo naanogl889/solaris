@@ -6,6 +6,7 @@ import {
   getMadridDateTime,
   getSolarMetrics,
   getSolarVisualState,
+  makeShadowSweepCollection,
   isPointInBuildingShadow,
   isPointInsideBuildingFootprint,
   isPointInShadow,
@@ -334,6 +335,49 @@ describe("solar position and shadow geometry", () => {
 
     const lowSun: SolarMetrics = { ...morningSun, elevation: 10 };
     assert.equal(isPointInBuildingShadow(-5.99240, 37.38805, [sampleBuilding], lowSun), true);
+  });
+
+  it("keeps concave courtyards open in the swept shadow mask", () => {
+    const originLng = -5.9920;
+    const originLat = 37.3880;
+    const metresPerDegreeLng = 111320 * Math.cos(originLat * Math.PI / 180);
+    const metresPerDegreeLat = 110574;
+    const toLngLat = (east: number, north: number) => [
+      originLng + east / metresPerDegreeLng,
+      originLat + north / metresPerDegreeLat
+    ];
+
+    const concaveBuilding: BuildingFeature = {
+      type: "Feature",
+      id: 3,
+      properties: { height: 15, heightSource: "tag" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          toLngLat(0, 0),
+          toLngLat(20, 0),
+          toLngLat(20, 20),
+          toLngLat(10, 20),
+          toLngLat(10, 10),
+          toLngLat(0, 10),
+          toLngLat(0, 0)
+        ]]
+      }
+    };
+    const southShadow: SolarMetrics = {
+      elevation: 35,
+      azimuth: 0,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 180,
+      maximumElevation: 76
+    };
+    const mask = makeShadowSweepCollection([concaveBuilding], southShadow);
+    const courtyard = toLngLat(5, 15);
+    const sweptGround = toLngLat(5, -3);
+
+    assert.equal(isPointInShadow(courtyard[0], courtyard[1], mask), false);
+    assert.equal(isPointInShadow(sweptGround[0], sweptGround[1], mask), true);
   });
 
   it("does not cast a false shadow through a concave building notch", () => {
