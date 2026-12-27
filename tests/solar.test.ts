@@ -7,6 +7,7 @@ import {
   getSolarMetrics,
   getSolarVisualState,
   isPointInBuildingShadow,
+  isPointInsideBuildingFootprint,
   isPointInShadow,
   makeShadowCollection,
   type BuildingFeature,
@@ -307,6 +308,12 @@ describe("solar position and shadow geometry", () => {
     ));
 
     assert.ok(summerNoon.skyRadius < winterNoon.skyRadius);
+  });
+
+  it("identifies clicks on building roofs instead of reporting ground sunlight", () => {
+    assert.equal(isPointInsideBuildingFootprint(-5.99195, 37.38805, [sampleBuilding]), true);
+    assert.equal(isPointInsideBuildingFootprint(-5.99400, 37.38805, [sampleBuilding]), false);
+    assert.equal(isPointInsideBuildingFootprint(Number.NaN, 37.38805, [sampleBuilding]), false);
   });
 
   it("ray-casts from a selected point towards the Sun and checks building height", () => {
