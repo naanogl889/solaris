@@ -286,6 +286,7 @@ export default function SolarisExperience() {
     let lastFetchCenter: { lng: number; lat: number } | null = null;
     let lastFetchSunAzimuth: number | null = null;
     let lastFetchShadowReach: number | null = null;
+    let lastFetchZoom: number | null = null;
     let requestSequence = 0;
     let resizeObserver: ResizeObserver | null = null;
 
@@ -453,12 +454,13 @@ export default function SolarisExperience() {
             };
             const movedEnough = !lastFetchCenter ||
               Math.hypot(center.lng - lastFetchCenter.lng, center.lat - lastFetchCenter.lat) >= 0.0032;
+            const zoomChangedEnough = lastFetchZoom === null || Math.abs(map.getZoom() - lastFetchZoom) >= 0.45;
             const sunChangedEnough = lastFetchSunAzimuth === null ||
               angularDifference(azimuth, lastFetchSunAzimuth) >= 18 ||
               lastFetchShadowReach === null ||
               Math.abs(shadowReach - lastFetchShadowReach) >= 250;
 
-            if (!force && !movedEnough && !sunChangedEnough) return;
+            if (!force && !movedEnough && !zoomChangedEnough && !sunChangedEnough) return;
 
             const metresPerDegreeLng = 111320 * Math.max(0.15, Math.cos(center.lat * Math.PI / 180));
             const sunEast = Math.sin(azimuth * Math.PI / 180) * shadowReach;
@@ -482,6 +484,7 @@ export default function SolarisExperience() {
             }
 
             lastFetchCenter = { lng: center.lng, lat: center.lat };
+            lastFetchZoom = map.getZoom();
             lastFetchSunAzimuth = azimuth;
             lastFetchShadowReach = shadowReach;
             const currentRequest = ++requestSequence;
