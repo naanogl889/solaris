@@ -126,11 +126,12 @@ export default function SolarisExperience() {
     if (!selectedPoint) return null;
     if (solar.elevation <= 0) return { title: "Noche", detail: "El Sol está bajo el horizonte." };
     if (solar.elevation <= 2) return { title: "Sol rasante", detail: "Las sombras son muy largas y el modelo no evalúa este ángulo." };
+    if (loadingBuildings) return { title: "Actualizando datos", detail: "Estamos cargando los edificios que pueden proyectar sombra sobre esta vista." };
     if (!dataUpdated || !buildings.length) return { title: "Sin datos suficientes", detail: "Todavía no hay edificios cargados para esta zona." };
     return isPointInShadow(selectedPoint.lng, selectedPoint.lat, shadows)
       ? { title: "Sombra estimada", detail: "El punto cae dentro de la proyección de sombra de uno o más edificios." }
       : { title: "Sol directo estimado", detail: "No se detecta una sombra de edificio sobre este punto." };
-  }, [selectedPoint, solar.elevation, dataUpdated, buildings.length, shadows]);
+  }, [selectedPoint, solar.elevation, loadingBuildings, dataUpdated, buildings.length, shadows]);
   const solarFetchBucket = `${Math.round(solar.azimuth / 20)}:${Math.floor(solar.elevation / 5)}`;
   const sliderMinutes = minutesFromClock(time);
 
@@ -311,6 +312,10 @@ export default function SolarisExperience() {
             const east = bounds.getEast() + Math.max(0, sunEast) / metresPerDegreeLng;
 
             if ((north - south) > 0.079 || (east - west) > 0.079) {
+              setBuildings([]);
+              setDataUpdated(false);
+              (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              (map.getSource("solaris-shadows") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
               setMapMessage("Acércate para calcular las sombras con detalle.");
               return;
             }
@@ -343,6 +348,10 @@ export default function SolarisExperience() {
               setDataUpdated(true);
             } catch {
               if (disposed || currentRequest !== requestSequence) return;
+              setBuildings([]);
+              setDataUpdated(false);
+              (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              (map.getSource("solaris-shadows") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
               setMapMessage("No se han podido cargar los edificios. El mapa base sigue disponible.");
             } finally {
               if (!disposed && currentRequest === requestSequence) setLoadingBuildings(false);
