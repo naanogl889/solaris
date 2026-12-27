@@ -146,10 +146,17 @@ export default function SolarisExperience() {
 
     async function initialiseMap() {
       if (!mapContainerRef.current) return;
-      const maplibre = await import("maplibre-gl");
-      if (disposed || !mapContainerRef.current) return;
+      try {
+        const maplibre = await import("maplibre-gl");
+        if (disposed || !mapContainerRef.current) return;
 
-      const map = new maplibre.Map({
+        // Next.js 16 uses Turbopack by default. MapLibre GL JS v6 needs an
+        // explicit worker URL so the map renderer can start in production.
+        maplibre.setWorkerUrl(
+          new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString()
+        );
+
+        const map = new maplibre.Map({
         container: mapContainerRef.current,
         style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
         center: [SEVILLE.lng, SEVILLE.lat],
@@ -159,14 +166,24 @@ export default function SolarisExperience() {
         maxPitch: 65,
       });
 
-      activeMap = map;
-      mapRef.current = map;
-      map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), "top-right");
+        activeMap = map;
+        mapRef.current = map;
+        map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), "top-right");
 
-      map.on("load", () => {
-        if (disposed) return;
+        if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
+          resizeObserver = new ResizeObserver(() => {
+            if (!disposed) map.resize();
+          });
+          resizeObserver.observe(mapContainerRef.current);
+        }
 
-        map.addSource("solaris-buildings", { type: "geojson", data: EMPTY_GEOJSON as never });
+        map.on("load", () => {
+          if (disposed) return;
+          window.requestAnimationFrame(() => {
+            if (!disposed) map.resize();
+          });
+
+          map.addSource("solaris-buildings", { type: "geojson", data: EMPTY_GEOJSON as never });
         map.addSource("solaris-shadows", { type: "geojson", data: EMPTY_GEOJSON as never });
 
         map.addLayer({
@@ -240,14 +257,29 @@ export default function SolarisExperience() {
         map.on("moveend", () => void loadBuildings(false));
       });
 
-      map.on("error", () => {
-        if (!disposed) setMapMessage("El mapa está teniendo problemas de conexión.");
-      });
+        map.on("error", (event) => {
+          if (!disposed) {
+            console.error("SOLARIS MapLibre error:", event.error);
+            setMapMessage(
+              event.error?.message
+                ? "Error del mapa: " + event.error.message
+                : "El mapa está teniendo problemas de conexión."
+            );
+          }
+        });
+      } catch (error) {
+        console.error("SOLARIS could not initialise MapLibre:", error);
+        if (!disposed) {
+          setMapMessage("No se pudo iniciar el mapa. Comprueba la compatibilidad WebGL del navegador.");
+        }
+      }
     }
 
+    let resizeObserver: ResizeObserver | null = null;
     void initialiseMap();
     return () => {
       disposed = true;
+      resizeObserver?.disconnect();
       activeMap?.remove();
       mapRef.current = null;
     };
