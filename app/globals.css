@@ -266,3 +266,201 @@ h1 em { font-style: normal; color: #9b774b; }
   .map-lighting, .map-golden-hour, .map-sun-orb, .map-light-meter span { transition: none; }
   .map-sun-orb::before { animation: none; }
 }
+
+
+/* Accurate solar-direction HUD: a sky dome, not a decorative path over the map. */
+.map-solar-visual { display: none !important; }
+.map-solar-panel {
+  position: absolute;
+  z-index: 4;
+  top: 76px;
+  left: 16px;
+  width: 174px;
+  padding: 11px 12px 10px;
+  border: 1px solid rgba(226, 222, 209, .92);
+  border-radius: 6px;
+  background: rgba(255, 254, 250, .94);
+  box-shadow: 0 8px 26px rgba(32, 45, 37, .13);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+}
+.map-solar-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #8e8d81;
+  font: 7px var(--mono);
+  letter-spacing: .11em;
+}
+.map-solar-panel-head strong {
+  color: #596a5e;
+  font: 600 8px var(--mono);
+  letter-spacing: .07em;
+}
+.map-sky-dome {
+  display: block;
+  width: 126px;
+  height: 126px;
+  margin: 3px auto 0;
+  overflow: visible;
+}
+.sky-horizon {
+  fill: #f3f1e8;
+  stroke: #bdc3b8;
+  stroke-width: .8;
+}
+.sky-ring {
+  fill: none;
+  stroke: #d7d9d0;
+  stroke-width: .55;
+  stroke-dasharray: 1.5 2.2;
+}
+.sky-crosshair {
+  fill: none;
+  stroke: #d9dcd3;
+  stroke-width: .45;
+  stroke-dasharray: 1 2.5;
+}
+.sky-cardinal {
+  fill: #778277;
+  font: 600 4.5px var(--mono);
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+.sky-sun-ray {
+  stroke: #bd8b45;
+  stroke-width: .8;
+  stroke-dasharray: 1.8 1.5;
+}
+.sky-sun-glow {
+  fill: rgba(236, 177, 88, .22);
+  stroke: rgba(204, 148, 67, .55);
+  stroke-width: .8;
+}
+.sky-sun-point {
+  fill: #f0b858;
+  stroke: #986d36;
+  stroke-width: .8;
+}
+.sky-zenith {
+  fill: #5b6b5c;
+}
+.map-solar-readouts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  border-top: 1px solid #e8e5dc;
+  padding-top: 8px;
+  color: #93988e;
+  font: 6px var(--mono);
+  letter-spacing: .06em;
+}
+.map-solar-readouts span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.map-solar-readouts strong {
+  color: #34443a;
+  font: 600 10px var(--display);
+  letter-spacing: 0;
+}
+.map-solar-readouts span:first-child strong { color: #a7773e; }
+.map-top-label { z-index: 5; }
+.map-date-chip { z-index: 5; }
+.map-bottom-left, .map-credit { z-index: 5; }
+.map-lighting, .map-golden-hour { z-index: 1; }
+
+.point-check-card {
+  margin: -1px 0 18px;
+  padding: 12px 13px;
+  border: 1px solid #e7e5dc;
+  border-radius: 5px;
+  background: #f8f7f2;
+}
+.point-check-card.has-result { background: #fbfaf6; }
+.point-check-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.point-clear {
+  border: 0;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: #ecebe3;
+  color: #747d73;
+  font-size: 15px;
+  line-height: 1;
+}
+.point-check-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #59665d;
+  font: 600 12px var(--display);
+}
+.point-check-result.is-shaded { color: #445762; }
+.point-check-result.is-sunny { color: #8a6a37; }
+.point-check-indicator {
+  display: block;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #98a2a4;
+  box-shadow: 0 0 0 3px rgba(152, 162, 164, .14);
+}
+.point-check-result.is-shaded .point-check-indicator {
+  background: #596f7b;
+  box-shadow: 0 0 0 3px rgba(89, 111, 123, .14);
+}
+.point-check-result.is-sunny .point-check-indicator {
+  background: #e0ad5a;
+  box-shadow: 0 0 0 3px rgba(224, 173, 90, .16);
+}
+.point-check-card p {
+  margin: 7px 0 0;
+  color: #858d83;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.point-coordinates {
+  display: block;
+  margin-top: 8px;
+  color: #999e94;
+  font: 7px var(--mono);
+  letter-spacing: .03em;
+}
+
+@media (max-width: 760px) {
+  .map-solar-panel {
+    top: 72px;
+    left: 10px;
+    width: 150px;
+    padding: 8px 9px;
+  }
+  .map-sky-dome { width: 108px; height: 108px; }
+  .map-solar-panel-head { font-size: 6px; }
+  .map-solar-panel-head strong { font-size: 7px; }
+  .map-solar-readouts { font-size: 5.5px; }
+  .map-solar-readouts strong { font-size: 9px; }
+  .map-top-label { max-width: 165px; min-width: 155px; }
+}
+@media (max-width: 420px) {
+  .map-solar-panel {
+    top: auto;
+    bottom: 42px;
+    left: 10px;
+    width: 136px;
+    padding: 7px 8px;
+  }
+  .map-sky-dome { width: 94px; height: 94px; }
+  .map-solar-readouts { gap: 2px; padding-top: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-solar-panel *, .point-check-card * { transition: none !important; }
+}
