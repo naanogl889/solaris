@@ -323,6 +323,89 @@ function convexHull(points: number[][]): number[][] {
  * Coordinates are projected to local metres before constructing the hull;
  * the convex hull is conservative for concave footprints.
  */
+/**
+ * Builds a concavity-preserving swept shadow mask. Each polygon is one
+ * component of the Minkowski sum of a building footprint and the horizontal
+ * shadow segment: the original cap, translated cap, and one swept quad for
+ * every footprint edge. Consumers should composite these opaque components
+ * as a union (for example, into a raster mask) rather than alpha-stacking them.
+ */
+export function makeShadowSweepCollection(
+  buildings: BuildingFeature[],
+  metrics: SolarMetrics,
+  maxShadowLength = 5000
+): FeatureCollection {
+  if (!Number.isFinite(metrics.elevation) || metrics.elevation <= 2 || !buildings.length) {
+    return EMPTY_FEATURES;
+  }
+
+  const altitude = metrics.elevation * Math.PI / 180;
+  const tangent = Math.tan(altitude);
+  if (!Number.isFinite(tangent) || tangent <= 0) return EMPTY_FEATURES;
+
+  const bearing = metrics.shadowBearing * Math.PI / 180;
+  const result: BuildingFeature[] = [];
+
+  for (const building of buildings) {
+    const ring = building.geometry.coordinates[0];
+    if (!ring || ring.length < 4) continue;
+
+    const footprint = ring.slice(0, -1);
+    if (footprint.length < 3 || footprint.some((point) =>
+      !Number.isFinite(point[0]) || !Number.isFinite(point[1])
+    )) continue;
+
+    const originLng = footprint.reduce((sum, point) => sum + point[0], 0) / footprint.length;
+    const originLat = footprint.reduce((sum, point) => sum + point[1], 0) / footprint.length;
+    const metresPerDegreeLng = 111320 * Math.max(0.01, Math.cos(originLat * Math.PI / 180));
+    const metresPerDegreeLat = 110574;
+
+    const rawHeight = Number(building.properties.height);
+    const buildingHeight = Number.isFinite(rawHeight) && rawHeight > 0
+      ? Math.min(rawHeight, 120)
+      : 9;
+    const shadowLength = Math.min(Math.max(100, maxShadowLength), buildingHeight / tangent);
+    const east = Math.sin(bearing) * shadowLength;
+    const north = Math.cos(bearing) * shadowLength;
+    const deltaLng = east / metresPerDegreeLng;
+    const deltaLat = north / metresPerDegreeLat;
+
+    const shifted = footprint.map((point) => [point[0] + deltaLng, point[1] + deltaLat]);
+    const polygons: number[][][] = [
+      footprint.map((point) => [...point]),
+      shifted.map((point) => [...point])
+    ];
+
+    for (let i = 0; i < footprint.length; i++) {
+      const next = (i + 1) % footprint.length;
+      polygons.push([
+        [...footprint[i]],
+        [...footprint[next]],
+        [...shifted[next]],
+        [...shifted[i]]
+      ]);
+    }
+
+    for (const polygon of polygons) {
+      if (polygon.length < 3) continue;
+      const closed = polygon.map((point) => [...point]);
+      closed.push([...closed[0]]);
+      result.push({
+        type: "Feature",
+        id: building.id,
+        properties: {
+          height: buildingHeight,
+          heightSource: building.properties.heightSource,
+          name: building.properties.name
+        },
+        geometry: { type: "Polygon", coordinates: [closed] }
+      });
+    }
+  }
+
+  return result.length ? { type: "FeatureCollection", features: result } : EMPTY_FEATURES;
+}
+
 export function makeShadowCollection(
   buildings: BuildingFeature[],
   metrics: SolarMetrics,
