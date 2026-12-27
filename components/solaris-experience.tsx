@@ -8,7 +8,7 @@ import {
   formatClock,
   getSolarMetrics,
   getSolarVisualState,
-  isPointInShadow,
+  isPointInBuildingShadow,
   dateTimeInMadrid,
   getMadridDateTime,
   makeShadowCollection,
@@ -128,10 +128,10 @@ export default function SolarisExperience() {
     if (solar.elevation <= 2) return { title: "Sol rasante", detail: "Las sombras son muy largas y el modelo no evalúa este ángulo." };
     if (loadingBuildings) return { title: "Actualizando datos", detail: "Estamos cargando los edificios que pueden proyectar sombra sobre esta vista." };
     if (!dataUpdated || !buildings.length) return { title: "Sin datos suficientes", detail: "Todavía no hay edificios cargados para esta zona." };
-    return isPointInShadow(selectedPoint.lng, selectedPoint.lat, shadows)
-      ? { title: "Sombra estimada", detail: "El punto cae dentro de la proyección de sombra de uno o más edificios." }
-      : { title: "Sol directo estimado", detail: "No se detecta una sombra de edificio sobre este punto." };
-  }, [selectedPoint, solar.elevation, loadingBuildings, dataUpdated, buildings.length, shadows]);
+    return isPointInBuildingShadow(selectedPoint.lng, selectedPoint.lat, buildings, solar)
+      ? { title: "Sombra estimada", detail: "El rayo solar hacia este punto intersecta la huella de un edificio por debajo de su altura." }
+      : { title: "Sol directo estimado", detail: "No se detecta un edificio que bloquee el rayo solar hacia este punto." };
+  }, [selectedPoint, solar, loadingBuildings, dataUpdated, buildings]);
   const solarFetchBucket = `${Math.round(solar.azimuth / 20)}:${Math.floor(solar.elevation / 5)}`;
   const sliderMinutes = minutesFromClock(time);
 
