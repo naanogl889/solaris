@@ -111,18 +111,70 @@ export function makeShadowCollection(
   return { type: "FeatureCollection", features: result };
 }
 
+const MADRID_PARTS_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Madrid",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23"
+});
+
+function getParts(date: Date): Record<string, string> {
+  return Object.fromEntries(
+    MADRID_PARTS_FORMATTER.formatToParts(date)
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value])
+  );
+}
+
+export function getMadridDateTime(date: Date = new Date()): { date: string; time: string } {
+  const parts = getParts(date);
+  return {
+    date: parts.year + "-" + parts.month + "-" + parts.day,
+    time: parts.hour + ":" + parts.minute
+  };
+}
+
+/**
+ * Converts a wall-clock date/time in Europe/Madrid into a real UTC Date.
+ * SOLARIS uses Europe/Madrid independently of the visitor's device timezone.
+ * The selectable daylight window (06:00–22:00) avoids DST transition gaps.
+ */
+export function dateTimeInMadrid(dateValue: string, timeValue: string): Date {
+  const dateMatch = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(dateValue);
+  const timeMatch = /^(\\d{2}):(\\d{2})$/.exec(timeValue);
+  if (!dateMatch || !timeMatch) return new Date(Number.NaN);
+
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  const wallClockAsUtc = Date.UTC(year, month - 1, day, hour, minute);
+
+  const check = new Date(wallClockAsUtc);
+  if (
+    check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day || hour > 23 || minute > 59
+  ) return new Date(Number.NaN);
+
+  const parts = getParts(new Date(wallClockAsUtc));
+  const representedAsUtc = Date.UTC(
+    Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+    Number(parts.hour), Number(parts.minute)
+  );
+  const madridOffsetMs = representedAsUtc - wallClockAsUtc;
+  return new Date(wallClockAsUtc - madridOffsetMs);
+}
+
 export function formatClock(date: Date | null): string {
   if (!date || !Number.isFinite(date.getTime())) return "—";
   return new Intl.DateTimeFormat("es-ES", {
+    timeZone: "Europe/Madrid",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false
   }).format(date);
-}
-
-export function localDateString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return year + "-" + month + "-" + day;
 }

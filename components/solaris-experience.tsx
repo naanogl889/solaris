@@ -7,7 +7,8 @@ import {
   EMPTY_FEATURES,
   formatClock,
   getSolarMetrics,
-  localDateString,
+  dateTimeInMadrid,
+  getMadridDateTime,
   makeShadowCollection,
   type BuildingFeature,
   type FeatureCollection
@@ -82,24 +83,23 @@ export default function SolarisExperience() {
   const [loadingBuildings, setLoadingBuildings] = useState(false);
   const [mapMessage, setMapMessage] = useState("Preparando el mapa de Sevilla…");
   const [placeName, setPlaceName] = useState("Sevilla, España");
+  const [selectedLocation, setSelectedLocation] = useState(SEVILLE);
   const [dataUpdated, setDataUpdated] = useState(false);
 
-  const selectedDateTime = useMemo(() => new Date(date + "T" + time + ":00"), [date, time]);
+  const selectedDateTime = useMemo(() => dateTimeInMadrid(date, time), [date, time]);
   const solar = useMemo(
-    () => getSolarMetrics(selectedDateTime, SEVILLE.lat, SEVILLE.lng),
-    [selectedDateTime]
+    () => getSolarMetrics(selectedDateTime, selectedLocation.lat, selectedLocation.lng),
+    [selectedDateTime, selectedLocation]
   );
   const daylight = solar.elevation > 0;
   const sliderMinutes = minutesFromClock(time);
 
   useEffect(() => {
     setMounted(true);
-    const now = new Date();
-    const roundedMinutes = Math.round(now.getMinutes() / 15) * 15;
-    const adjusted = new Date(now);
-    adjusted.setMinutes(roundedMinutes, 0, 0);
-    setDate(localDateString(now));
-    setTime(clockFromMinutes(adjusted.getHours() * 60 + adjusted.getMinutes()));
+    const now = getMadridDateTime();
+    const roundedMinutes = Math.round(minutesFromClock(now.time) / 15) * 15;
+    setDate(now.date);
+    setTime(clockFromMinutes(roundedMinutes));
   }, []);
 
   useEffect(() => {
@@ -235,9 +235,9 @@ export default function SolarisExperience() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getSource("solaris-shadows")) return;
-    const shadows = makeShadowCollection(buildings, solar, SEVILLE.lat);
+    const shadows = makeShadowCollection(buildings, solar, selectedLocation.lat);
     (map.getSource("solaris-shadows") as GeoJSONSource).setData(shadows as never);
-  }, [buildings, solar]);
+  }, [buildings, solar, selectedLocation.lat]);
 
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -259,6 +259,7 @@ export default function SolarisExperience() {
       const lat = Number(result.lat);
       mapRef.current?.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 56, duration: 1300 });
       setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
+      setSelectedLocation({ lat, lng });
       setSearch("");
     } catch {
       setMapMessage("La búsqueda no está disponible en este momento.");
@@ -270,12 +271,13 @@ export default function SolarisExperience() {
   const returnToSeville = () => {
     mapRef.current?.flyTo({ center: [SEVILLE.lng, SEVILLE.lat], zoom: 16.2, pitch: 54, bearing: -18, duration: 1200 });
     setPlaceName("Sevilla, España");
+    setSelectedLocation(SEVILLE);
   };
 
   const setCurrentMoment = () => {
-    const now = new Date();
-    setDate(localDateString(now));
-    setTime(clockFromMinutes(now.getHours() * 60 + Math.round(now.getMinutes() / 15) * 15));
+    const now = getMadridDateTime();
+    setDate(now.date);
+    setTime(clockFromMinutes(Math.round(minutesFromClock(now.time) / 15) * 15));
     setPlaying(false);
   };
 
@@ -437,7 +439,7 @@ export default function SolarisExperience() {
           </div>
           <div className="map-date-chip">
             <span className="map-chip-sun">☼</span>
-            {mounted ? new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", year: "numeric" }).format(selectedDateTime) : "27 dic 2026"}
+            {mounted ? new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "short", year: "numeric" }).format(selectedDateTime) : "27 dic 2026"}
             <span className="chip-divider" />
             {time}
           </div>
