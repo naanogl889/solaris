@@ -4,24 +4,24 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 ## Estado actual
 
-**Fase 0.1 — Prototipo interactivo validado por compilación.**
+**Fase 0.2 — Visor solar interactivo con comprobación puntual orientativa.**
 
 - Interfaz web en español, adaptable a escritorio y móvil.
 - Mapa 3D navegable con fecha y hora seleccionables.
 - Posición solar calculada para fecha, hora y coordenadas locales de Europe/Madrid.
 - Brújula celeste con azimut y elevación reales (norte arriba, este a la derecha y el cenit en el centro).
-- Recorrido temporal en pasos de 15 minutos con transición animada del marcador solar.
+- Selector horario completo (00:00–23:45) y recorrido temporal en pasos de 15 minutos con transición animada del marcador solar.
 - Luminosidad ambiental del mapa adaptada a la elevación solar; el indicador representa intensidad geométrica teórica, no superficie iluminada.
 - Consulta de huellas de edificios de OpenStreetMap mediante Overpass, incluyendo edificios situados aguas arriba del Sol para captar sombras que entran en la vista.
 - Búsqueda de direcciones mediante Nominatim.
 - Extrusión 3D de edificios, diferenciando alturas etiquetadas, alturas inferidas por plantas y alturas genéricas.
-- Proyección geométrica de sombras de edificios con longitud dependiente de la altura y la elevación del Sol.
+- Proyección geométrica de sombras de edificios con longitud dependiente de la altura y la elevación del Sol, incluida la ampliación de consulta hacia el lado desde el que llega la luz.
 - Selección de cualquier punto del mapa para mostrar sombra estimada, sol directo estimado o falta de datos.
 - Indicador visible de procedencia de altura de cada edificio: etiqueta OSM, número de plantas o altura genérica estimada.
 
 ## Precisión y limitaciones
 
-Las sombras actuales son **orientativas**, no una simulación física de precisión. Se desplazan las huellas de edificios en función de la posición solar y de una altura disponible o estimada (incluido un valor por defecto cuando no hay altura). La geometría sombreada se aproxima mediante envolventes convexas.
+Las sombras actuales son **orientativas**, no una simulación física de precisión. Se desplazan las huellas de edificios en función de la posición solar y de una altura disponible o estimada (incluido un valor por defecto cuando no hay altura). La geometría sombreada se aproxima mediante envolventes convexas; por ello puede sobreestimar patios y entrantes. El comprobador de punto informa sobre esa misma aproximación, no sobre una observación real del terreno.
 
 Todavía no se incorporan:
 - Árboles, vegetación, toldos, marquesinas ni mobiliario urbano.
