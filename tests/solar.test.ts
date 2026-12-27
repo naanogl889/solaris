@@ -135,6 +135,56 @@ describe("solar position and shadow geometry", () => {
     assert.ok(Math.abs((shadowMaxX - buildingMaxX) - 12) < 0.1, "45° elevation and 12 m height produce a 12 m shadow");
   });
 
+  it("projects shadows in all four cardinal bearings without swapping east and north", () => {
+    const latitude = 37.38805;
+    const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
+    const metresPerDegreeLat = 110574;
+    const toLocal = (point: number[]) => [
+      (point[0] + 5.9920) * metresPerDegreeLng,
+      (point[1] - 37.3880) * metresPerDegreeLat
+    ];
+
+    const cases = [
+      { bearing: 0, expected: "north" },
+      { bearing: 90, expected: "east" },
+      { bearing: 180, expected: "south" },
+      { bearing: 270, expected: "west" }
+    ] as const;
+
+    for (const testCase of cases) {
+      const metrics: SolarMetrics = {
+        elevation: 45,
+        azimuth: (testCase.bearing + 180) % 360,
+        sunrise: null,
+        sunset: null,
+        shadowBearing: testCase.bearing,
+        maximumElevation: 76
+      };
+      const shadows = makeShadowCollection([sampleBuilding], metrics);
+      const points = shadows.features[0].geometry.coordinates[0].map(toLocal);
+      const minX = Math.min(...points.map((point) => point[0]));
+      const maxX = Math.max(...points.map((point) => point[0]));
+      const minY = Math.min(...points.map((point) => point[1]));
+      const maxY = Math.max(...points.map((point) => point[1]));
+      const baseWidth = 0.0001 * metresPerDegreeLng;
+      const baseHeight = 0.0001 * metresPerDegreeLat;
+
+      if (testCase.expected === "north") {
+        assert.ok(Math.abs(minY) < 0.1);
+        assert.ok(Math.abs((maxY - baseHeight) - 12) < 0.1);
+      } else if (testCase.expected === "east") {
+        assert.ok(Math.abs(minX) < 0.1);
+        assert.ok(Math.abs((maxX - baseWidth) - 12) < 0.1);
+      } else if (testCase.expected === "south") {
+        assert.ok(Math.abs(maxY - baseHeight) < 0.1);
+        assert.ok(Math.abs(minY + 12) < 0.1);
+      } else {
+        assert.ok(Math.abs(maxX - baseWidth) < 0.1);
+        assert.ok(Math.abs(minX + 12) < 0.1);
+      }
+    }
+  });
+
   it("projects long low-angle shadows instead of clipping them at 250 metres", () => {
     const lowAngle: SolarMetrics = {
       elevation: 2.5,
