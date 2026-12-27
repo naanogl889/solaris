@@ -161,8 +161,8 @@ export default function SolarisExperience() {
         style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
         center: [SEVILLE.lng, SEVILLE.lat],
         zoom: 16.2,
-        pitch: 54,
-        bearing: -18,
+        pitch: 48,
+        bearing: 0,
         maxPitch: 65,
       });
 
@@ -288,7 +288,7 @@ export default function SolarisExperience() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getSource("solaris-shadows")) return;
-    const shadows = makeShadowCollection(buildings, solar, selectedLocation.lat);
+    const shadows = makeShadowCollection(buildings, solar);
     (map.getSource("solaris-shadows") as GeoJSONSource).setData(shadows as never);
   }, [buildings, solar, selectedLocation.lat]);
 
@@ -310,7 +310,7 @@ export default function SolarisExperience() {
       const result = results[0];
       const lng = Number(result.lon);
       const lat = Number(result.lat);
-      mapRef.current?.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 56, duration: 1300 });
+      mapRef.current?.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
       setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
       setSelectedLocation({ lat, lng });
       setSearch("");
@@ -322,7 +322,7 @@ export default function SolarisExperience() {
   };
 
   const returnToSeville = () => {
-    mapRef.current?.flyTo({ center: [SEVILLE.lng, SEVILLE.lat], zoom: 16.2, pitch: 54, bearing: -18, duration: 1200 });
+    mapRef.current?.flyTo({ center: [SEVILLE.lng, SEVILLE.lat], zoom: 16.2, pitch: 48, bearing: 0, duration: 1200 });
     setPlaceName("Sevilla, España");
     setSelectedLocation(SEVILLE);
   };
