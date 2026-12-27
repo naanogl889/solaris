@@ -29,14 +29,23 @@ function clockFromMinutes(value: number): string {
   return String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0");
 }
 
-function parseHeight(tags: Record<string, string>): number {
+type HeightInfo = {
+  height: number;
+  heightSource: "tag" | "levels" | "default";
+};
+
+function parseHeight(tags: Record<string, string>): HeightInfo {
   const explicit = Number.parseFloat((tags.height || "").replace(",", "."));
-  if (Number.isFinite(explicit) && explicit > 0 && explicit < 180) return explicit;
+  if (Number.isFinite(explicit) && explicit > 0 && explicit < 180) {
+    return { height: explicit, heightSource: "tag" };
+  }
 
   const levels = Number.parseFloat(tags["building:levels"] || "");
-  if (Number.isFinite(levels) && levels > 0 && levels < 50) return levels * 3.1;
+  if (Number.isFinite(levels) && levels > 0 && levels < 50) {
+    return { height: levels * 3.1, heightSource: "levels" };
+  }
 
-  return 9;
+  return { height: 9, heightSource: "default" };
 }
 
 function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureCollection {
@@ -60,7 +69,7 @@ function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureColl
       type: "Feature",
       id: typeof element.id === "number" ? element.id : undefined,
       properties: {
-        height: parseHeight(tags),
+        ...parseHeight(tags),
         name: typeof tags.name === "string" ? tags.name : undefined
       },
       geometry: { type: "Polygon", coordinates: [coordinates] }
@@ -85,6 +94,18 @@ export default function SolarisExperience() {
   const [placeName, setPlaceName] = useState("Sevilla, España");
   const [selectedLocation, setSelectedLocation] = useState(SEVILLE);
   const [dataUpdated, setDataUpdated] = useState(false);
+
+  const heightQuality = useMemo(
+    () => buildings.reduce(
+      (counts, building) => {
+        const source = building.properties.heightSource || "default";
+        counts[source] += 1;
+        return counts;
+      },
+      { tag: 0, levels: 0, default: 0 }
+    ),
+    [buildings]
+  );
 
   const selectedDateTime = useMemo(() => dateTimeInMadrid(date, time), [date, time]);
   const solar = useMemo(
@@ -419,6 +440,11 @@ export default function SolarisExperience() {
             </div>
             <div className="legend-row"><span className="legend-swatch legend-shadow" /><span>Sombra estimada</span></div>
             <div className="legend-row"><span className="legend-swatch legend-building" /><span>Edificios 3D detectados</span></div>
+            <div className="height-quality" aria-label="Procedencia de las alturas de edificios">
+              <div><strong>{heightQuality.tag.toLocaleString("es-ES")}</strong><span>ETIQUETA OSM</span></div>
+              <div><strong>{heightQuality.levels.toLocaleString("es-ES")}</strong><span>POR PLANTAS</span></div>
+              <div><strong>{heightQuality.default.toLocaleString("es-ES")}</strong><span>GENÉRICA</span></div>
+            </div>
             <div className="data-status">
               <span className={loadingBuildings ? "status-pulse is-loading" : "status-pulse"} />
               <span>{mapMessage}</span>

@@ -14,6 +14,7 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 - Búsqueda de direcciones mediante Nominatim.
 - Extrusión 3D de edificios, con altura basada en etiquetas OSM cuando están disponibles.
 - Capa demostrativa de sombras aproximadas.
+- Indicador visible de procedencia de altura de cada edificio: etiqueta OSM, número de plantas o altura genérica estimada.
 
 ## Precisión y limitaciones
 

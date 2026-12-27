@@ -3,7 +3,11 @@ import * as SunCalc from "suncalc";
 export type BuildingFeature = {
   type: "Feature";
   id?: number;
-  properties: { height: number; name?: string };
+  properties: {
+    height: number;
+    heightSource?: "tag" | "levels" | "default";
+    name?: string;
+  };
   geometry: { type: "Polygon"; coordinates: number[][][] };
 };
 
