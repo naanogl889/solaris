@@ -5,7 +5,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
   OPENFREEMAP_BUILDING_LAYER,
-  OPENFREEMAP_STYLE_URL
+  OPENFREEMAP_STYLE_URL,
+  OPENFREEMAP_VECTOR_SOURCE_ID
 } from "@/lib/openfreemap-buildings";
 import {
   EMPTY_FEATURES,
@@ -334,17 +335,20 @@ export default function SolarisExperience() {
 
           // The layer config is unit-tested separately so its source, filters
           // and zoom-dependent height expressions cannot drift unnoticed.
-          map.addLayer(OPENFREEMAP_BUILDING_LAYER as never, firstSymbolLayer);
-
-          map.on("sourcedata", (event) => {
-            if (
-              event.sourceId === "openmaptiles" &&
-              event.isSourceLoaded &&
-              !disposed
-            ) {
-              setMapMessage("Edificios 3D disponibles · teselas vectoriales OSM");
-            }
-          });
+          if (map.getSource(OPENFREEMAP_VECTOR_SOURCE_ID)) {
+            map.addLayer(OPENFREEMAP_BUILDING_LAYER as never, firstSymbolLayer);
+            map.on("sourcedata", (event) => {
+              if (
+                event.sourceId === OPENFREEMAP_VECTOR_SOURCE_ID &&
+                event.isSourceLoaded &&
+                !disposed
+              ) {
+                setMapMessage("Edificios 3D disponibles · OpenFreeMap / OpenMapTiles");
+              }
+            });
+          } else {
+            setMapMessage("El estilo base no incluye el origen vectorial de edificios esperado.");
+          }
 
           const shadowSource = map.getSource("solaris-shadow-raster") as unknown as CanvasShadowSource;
           const redrawShadowRaster = () => {
