@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
@@ -250,7 +250,7 @@ export default function SolarisExperience() {
   useEffect(() => {
     setMounted(true);
     const now = getMadridDateTime();
-    const roundedMinutes = Math.floor(minutesFromClock(now.time) / 15) * 15;
+    const roundedMinutes = Math.round(minutesFromClock(now.time) / 5) * 5;
     setDate(now.date);
     setTime(clockFromMinutes(roundedMinutes));
   }, []);
@@ -780,7 +780,7 @@ export default function SolarisExperience() {
               max="1435"
               step="5"
               value={sliderMinutes}
-              style={{ "--slider-progress": `${sliderProgress}%` } as React.CSSProperties}
+              style={{ "--slider-progress": `${sliderProgress}%` } as CSSProperties}
               onChange={(event) => {
                 setTime(clockFromMinutes(Number(event.target.value)));
                 setPlaying(false);
