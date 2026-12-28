@@ -131,3 +131,48 @@ Comparar escenas y sombras con fotografías/observaciones registradas en fecha y
 - OpenStreetMap: atribución visible y cumplimiento de ODbL.
 
 La pantalla de créditos de SOLARIS debe identificar la fuente, fecha/versión y tipo de dato utilizado por cada capa.
+
+
+## Integración disponible en SOLARIS
+
+La interfaz permite activar dos capas oficiales de contexto y el análisis numérico de área solicita mallas directamente a servicios públicos del IGN/CNIG:
+
+- **MDT numérico:** colección nacional de MDT LiDAR de primera cobertura, 5 m, EPSG:25830.
+- **MDS numérico:** cobertura de superficie LiDAR de primera cobertura, 5 m. Incluye terreno y obstáculos; no separa con fiabilidad cada clase de objeto en el cálculo de sombras.
+- **Mapa LiDAR visual:** WMTS nacional de primera cobertura, composición de sombreado, edificios, vegetación e hidrografía. Es una capa de contexto visual, no se usa como altura numérica.
+- **Terreno visual:** WMTS MDT del IGN.
+- **Tercera cobertura:** en Andalucía hay nube NPC02 publicada y MDS50 cm V1 publicado en diciembre de 2026. La V1 es provisional y procede de NPC01; la disponibilidad por hojas debe consultarse en el catálogo antes de usarla. La aplicación todavía no procesa esos COG de 0,5 m de manera directa.
+
+Los WCS numéricos se consultan sólo cuando el usuario dibuja una zona, se limitan a un área pequeña, se cachean un día y tienen una alternativa automática basada en edificios OSM si fallan. Actualmente se ofrecen para la España peninsular en el huso UTM 30N. La salida numérica es una malla de 5 m: aporta terreno y obstáculos ausentes del OSM, pero no equivale a una simulación LiDAR de 0,5 m ni a una nube de puntos completa.
+
+El análisis de zona:
+- toma hasta 450 muestras de suelo dentro del polígono dibujado;
+- excluye los puntos que caen dentro de huellas OSM conocidas;
+- comprueba la visibilidad solar en el instante seleccionado;
+- recorre el intervalo entre salida y puesta de sol en pasos de 30 minutos para estimar la media diaria y la fracción de muestras que acumulan al menos cuatro horas de sol;
+- combina la superficie MDS/MDT, si está disponible, con el ray casting de edificios OSM.
+
+Los porcentajes se calculan sobre puntos de muestreo y no son un levantamiento exacto del área útil. La malla de 5 m tampoco describe con detalle toldos, fachadas, árboles pequeños o mobiliario. El resultado debe seguir etiquetado como **estimación orientativa**.
+
+Fuentes de los servicios: [MDT 5 m del IGN](https://api-coverages.idee.es/collections/EL.ElevationGridCoverage_25830_5_PB) · [Visualizadores PNOA-LiDAR](https://pnoa.ign.es/pnoa-lidar/visualizadores-y-servicios-web) · [especificaciones por cobertura](https://pnoa.ign.es/web/portal/pnoa-lidar/especificaciones-tecnicas) · [MDS 50 cm, tercera cobertura](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-superficies-mds50cm-tercera-cobertura).
+
+## Integración disponible en SOLARIS
+
+La interfaz permite activar dos capas oficiales de contexto y el análisis numérico de área solicita mallas a servicios públicos del IGN/CNIG:
+
+- **MDT numérico:** MDT LiDAR de primera cobertura, 5 m, EPSG:25830.
+- **MDS numérico:** superficie LiDAR de primera cobertura, 5 m. Incluye terreno y obstáculos, pero no identifica de forma fiable cada tipo de objeto.
+- **Mapa LiDAR visual:** WMTS de primera cobertura, composición de sombreado, edificios, vegetación e hidrografía. Es una capa visual, no la altura numérica que utiliza el cálculo.
+- **Terreno visual:** WMTS MDT del IGN.
+- **Tercera cobertura:** Andalucía tiene la nube NPC02 publicada y el catálogo ya recoge MDS50 cm V1. La V1 es provisional y deriva de NPC01; los COG de 0,5 m deben descargarse, versionarse y reprocesarse antes de utilizarlos en el motor de sombras. SOLARIS todavía no los consume directamente.
+
+Los WCS numéricos se consultan sólo cuando el usuario dibuja una zona, se limitan a áreas pequeñas, se cachean durante un día y tienen una alternativa automática basada en edificios OSM si fallan. Actualmente se ofrecen para la España peninsular en UTM 30N. La malla numérica es de 5 m; no equivale a una simulación de 0,5 m ni a una nube de puntos completa.
+
+El análisis de zona toma hasta 450 muestras de suelo dentro del polígono, excluye puntos dentro de huellas OSM conocidas, calcula la visibilidad solar en el instante seleccionado y recorre el día en pasos de 30 minutos para estimar horas medias de sol y la fracción de muestras con al menos cuatro horas de sol. Combina la superficie MDS/MDT si está disponible con el ray casting de edificios OSM.
+
+Los porcentajes representan puntos de muestreo, no un levantamiento exacto de superficie útil. La malla de 5 m no describe con detalle toldos, árboles pequeños, fachadas ni mobiliario. Los resultados siguen siendo **estimaciones orientativas**.
+
+Fuentes oficiales:
+
+[MDT 5 m del IGN](https://api-coverages.idee.es/collections/EL.ElevationGridCoverage_25830_5_PB) · [servicios web PNOA-LiDAR](https://pnoa.ign.es/pnoa-lidar/visualizadores-y-servicios-web) · [especificaciones oficiales](https://pnoa.ign.es/web/portal/pnoa-lidar/especificaciones-tecnicas) · [MDS 50 cm, tercera cobertura](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-superficies-mds50cm-tercera-cobertura).
+

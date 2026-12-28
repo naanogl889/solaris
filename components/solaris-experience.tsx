@@ -13,6 +13,8 @@ import {
   OPENFREEMAP_2D_BUILDING_MAX_ZOOM,
   getOpenFreeMapBuildingMetrics
 } from "@/lib/openfreemap-buildings";
+import { analyseAreaSunExposure, getAreaBounds, type AreaExposureSurface } from "@/lib/area-analysis";
+import type { ElevationGrid } from "@/lib/elevation";
 import {
   EMPTY_FEATURES,
   formatClock,
@@ -213,6 +215,17 @@ export default function SolarisExperience() {
   const [dataUpdated, setDataUpdated] = useState(false);
   const [shadowComponentCount, setShadowComponentCount] = useState(0);
   const [selectedPoint, setSelectedPoint] = useState<{ lng: number; lat: number } | null>(null);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [drawingArea, setDrawingArea] = useState(false);
+  const drawingAreaRef = useRef(false);
+  const [areaVertices, setAreaVertices] = useState<number[][]>([]);
+  const [areaReport, setAreaReport] = useState<ReturnType<typeof analyseAreaSunExposure> | null>(null);
+  const [areaStatus, setAreaStatus] = useState("");
+  const [areaSourceLabel, setAreaSourceLabel] = useState("");
+  const [analysingArea, setAnalysingArea] = useState(false);
+  const [terrainOverlay, setTerrainOverlay] = useState(false);
+  const [lidarOverlay, setLidarOverlay] = useState(false);
+  drawingAreaRef.current = drawingArea;
 
   const heightQuality = useMemo(
     () => buildings.reduce(
@@ -338,8 +351,44 @@ export default function SolarisExperience() {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] } as never
           });
+          map.addSource("solaris-area", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: [] } as never
+          });
+          // Official IGN/CNIG reference services. These visual layers are from
+          // the first PNOA-LiDAR coverage; the analysis uses numeric WCS data.
+          map.addSource("solaris-terrain-reference", {
+            type: "raster",
+            tiles: [
+              "https://servicios.idee.es/wmts/mdt?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=EL.ElevationGridCoverage&STYLE=Elevaciones&FORMAT=image%2Fpng&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"
+            ],
+            tileSize: 256,
+            attribution: "© IGN/CNIG · MDT PNOA-LiDAR · CC BY 4.0"
+          });
+          map.addSource("solaris-lidar-reference", {
+            type: "raster",
+            tiles: [
+              "https://wmts-mapa-lidar.idee.es/lidar?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=EL.GridCoverageDSM&STYLE=default&FORMAT=image%2Fpng&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"
+            ],
+            tileSize: 256,
+            attribution: "© IGN/CNIG · Mapa LiDAR PNOA primera cobertura · CC BY 4.0"
+          });
 
           const firstSymbolLayer = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
+          map.addLayer({
+            id: "solaris-terrain-reference-layer",
+            type: "raster",
+            source: "solaris-terrain-reference",
+            layout: { visibility: "none" },
+            paint: { "raster-opacity": 0.44, "raster-saturation": -0.2 }
+          }, firstSymbolLayer);
+          map.addLayer({
+            id: "solaris-lidar-reference-layer",
+            type: "raster",
+            source: "solaris-lidar-reference",
+            layout: { visibility: "none" },
+            paint: { "raster-opacity": 0.58, "raster-fade-duration": 180 }
+          }, firstSymbolLayer);
           map.addLayer({
             id: "solaris-shadows-fill",
             type: "fill",
@@ -411,9 +460,43 @@ export default function SolarisExperience() {
             }
           });
 
+          map.addLayer({
+            id: "solaris-area-fill",
+            type: "fill",
+            source: "solaris-area",
+            filter: ["==", ["get", "kind"], "polygon"],
+            paint: { "fill-color": "#2e8062", "fill-opacity": 0.2 }
+          });
+          map.addLayer({
+            id: "solaris-area-outline",
+            type: "line",
+            source: "solaris-area",
+            filter: ["==", ["geometry-type"], "Polygon"],
+            paint: { "line-color": "#23694f", "line-width": 2.5, "line-dasharray": [1.4, 1.2] }
+          });
+          map.addLayer({
+            id: "solaris-area-vertices",
+            type: "circle",
+            source: "solaris-area",
+            filter: ["==", ["geometry-type"], "Point"],
+            paint: {
+              "circle-radius": 5,
+              "circle-color": "#fffefa",
+              "circle-stroke-color": "#23694f",
+              "circle-stroke-width": 2
+            }
+          });
+
           map.getCanvas().style.cursor = "crosshair";
           map.on("click", (event) => {
+            if (drawingAreaRef.current) {
+              setAreaVertices((current) => [...current, [event.lngLat.lng, event.lngLat.lat]]);
+              setAreaReport(null);
+              setAreaStatus("");
+              return;
+            }
             setSelectedPoint({ lng: event.lngLat.lng, lat: event.lngLat.lat });
+            setMobilePanelOpen(true);
           });
 
           setMapMessage("Edificios 3D cargando desde teselas vectoriales…");
@@ -632,6 +715,110 @@ export default function SolarisExperience() {
     (map.getSource("solaris-selection") as GeoJSONSource).setData(selection as never);
   }, [selectedPoint]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getSource("solaris-area")) return;
+    const features: Array<Record<string, unknown>> = [];
+    if (areaVertices.length >= 3) {
+      features.push({
+        type: "Feature",
+        properties: { kind: "polygon" },
+        geometry: { type: "Polygon", coordinates: [[...areaVertices, areaVertices[0]]] }
+      });
+    } else if (areaVertices.length >= 2) {
+      features.push({
+        type: "Feature",
+        properties: { kind: "line" },
+        geometry: { type: "LineString", coordinates: areaVertices }
+      });
+    }
+    for (const coordinate of areaVertices) {
+      features.push({
+        type: "Feature",
+        properties: { kind: "vertex" },
+        geometry: { type: "Point", coordinates: coordinate }
+      });
+    }
+    (map.getSource("solaris-area") as GeoJSONSource).setData({
+      type: "FeatureCollection", features
+    } as never);
+  }, [areaVertices]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.getLayer("solaris-terrain-reference-layer")) {
+      map.setLayoutProperty("solaris-terrain-reference-layer", "visibility", terrainOverlay ? "visible" : "none");
+    }
+    if (map.getLayer("solaris-lidar-reference-layer")) {
+      map.setLayoutProperty("solaris-lidar-reference-layer", "visibility", lidarOverlay ? "visible" : "none");
+    }
+  }, [terrainOverlay, lidarOverlay]);
+
+  const startAreaDrawing = () => {
+    setSelectedPoint(null);
+    setAreaVertices([]);
+    setAreaReport(null);
+    setAreaStatus("Toca el mapa para añadir puntos. Cierra la zona con al menos 3 puntos.");
+    setDrawingArea(true);
+    setMobilePanelOpen(false);
+  };
+
+  const cancelAreaDrawing = () => {
+    setDrawingArea(false);
+    setAreaVertices([]);
+    setAreaReport(null);
+    setAreaStatus("");
+  };
+
+  const runAreaAnalysis = async () => {
+    if (areaVertices.length < 3 || analysingArea) return;
+    if (!dataUpdated || !buildings.length) {
+      setAreaStatus("Los edificios de esta zona aún no están listos. Acércate más al mapa y vuelve a intentarlo.");
+      setMobilePanelOpen(true);
+      setDrawingArea(false);
+      return;
+    }
+
+    setDrawingArea(false);
+    setAnalysingArea(true);
+    setAreaStatus("Consultando terreno y calculando la luz sobre la zona…");
+    let surface: AreaExposureSurface | null = null;
+    const bounds = getAreaBounds(areaVertices);
+    if (bounds) {
+      try {
+        const query = new URLSearchParams({
+          west: String(bounds.west),
+          south: String(bounds.south),
+          east: String(bounds.east),
+          north: String(bounds.north),
+          buffer: "450"
+        });
+        const response = await fetch("/api/elevation?" + query.toString());
+        if (response.ok) {
+          const payload = await response.json() as { dtm?: ElevationGrid; dsm?: ElevationGrid };
+          if (payload.dtm && payload.dsm) surface = { dtm: payload.dtm, dsm: payload.dsm };
+        }
+      } catch {
+        // The free national elevation service is optional; fall back to OSM.
+      }
+    }
+
+    try {
+      const result = analyseAreaSunExposure(
+        [...areaVertices, areaVertices[0]], buildings, selectedDateTime, surface
+      );
+      setAreaReport(result);
+      setAreaSourceLabel(surface
+        ? "IGN/CNIG · PNOA-LiDAR primera cobertura · MDT/MDS 5 m + OSM"
+        : "OpenStreetMap · huellas y alturas de calidad mixta");
+      setAreaStatus(result ? "" : "No se puede calcular esta zona. Dibuja un área de entre 8 y 25.000 m² y evita perímetros muy alargados.");
+      setMobilePanelOpen(true);
+    } finally {
+      setAnalysingArea(false);
+    }
+  };
+
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = search.trim();
@@ -655,6 +842,7 @@ export default function SolarisExperience() {
       setSelectedLocation({ lat, lng });
       setSelectedPoint(null);
       setSearch("");
+      setMobilePanelOpen(false);
     } catch {
       setMapMessage("La búsqueda no está disponible en este momento.");
     } finally {
@@ -667,6 +855,7 @@ export default function SolarisExperience() {
     setPlaceName("Sevilla, España");
     setSelectedLocation(SEVILLE);
     setSelectedPoint(null);
+    setMobilePanelOpen(false);
   };
 
   const setCurrentMoment = () => {
@@ -738,8 +927,19 @@ export default function SolarisExperience() {
         </div>
       </section>
 
-      <section className="workspace" aria-label="Explorador solar de Sevilla">
-        <aside className="control-panel">
+      <section className="workspace" aria-label="Explorador solar urbano">
+        <aside className={mobilePanelOpen ? "control-panel mobile-panel-open" : "control-panel"}>
+          <div className="mobile-sheet-toggle">
+            <button type="button" onClick={() => setMobilePanelOpen((open) => !open)} aria-expanded={mobilePanelOpen} aria-controls="solar-control-content">
+              <span className="mobile-sheet-grabber" />
+              <span className="mobile-sheet-summary">
+                <strong>{time} · {placeName}</strong>
+                <small>{solarPhaseLabel} · {lightPercent}% de intensidad solar directa teórica</small>
+              </span>
+              <span className="mobile-sheet-chevron" aria-hidden="true">{mobilePanelOpen ? "⌄" : "⌃"}</span>
+            </button>
+          </div>
+          <div className="control-panel-content" id="solar-control-content">
           <div className="panel-section location-section">
             <div className="section-heading">
               <span className="section-index">01</span>
@@ -911,6 +1111,37 @@ export default function SolarisExperience() {
             )}
           </div>
 
+          <div className="area-analysis-card">
+            <div className="area-analysis-heading">
+              <span className="section-index">05</span>
+              <div><strong>ANALIZAR UNA ZONA</strong><small>¿Cuánto sol recibe este espacio?</small></div>
+            </div>
+            <p>Dibuja el perímetro de una terraza, patio o plaza. Mediremos qué proporción de los puntos de suelo recibe sol ahora y cuántas horas acumula durante el día.</p>
+            <button type="button" className="area-draw-button" onClick={startAreaDrawing} disabled={loadingBuildings || analysingArea}>
+              <span aria-hidden="true">⌖</span> {areaReport ? "Dibujar otra zona" : "Dibujar zona en el mapa"}
+            </button>
+            {areaStatus && <p className="area-status" role="status">{areaStatus}</p>}
+            {analysingArea && <p className="area-status is-loading" role="status">Analizando edificios, terreno y posición solar…</p>}
+            {areaReport && (
+              <div className="area-results">
+                <div className="area-result-primary">
+                  <span>PUNTOS CON SOL AHORA</span>
+                  <strong>{Math.round(areaReport.sunlitNowPercent)}<small>%</small></strong>
+                </div>
+                <div className="area-result-grid">
+                  <div><span>MEDIA DIARIA</span><strong>{areaReport.averageSunHours.toFixed(1).replace(".", ",")} h</strong></div>
+                  <div><span>4 H O MÁS</span><strong>{Math.round(areaReport.fourPlusHoursPercent)}%</strong></div>
+                  <div><span>ÁREA DIBUJADA</span><strong>{Math.round(areaReport.areaM2).toLocaleString("es-ES")} m²</strong></div>
+                  <div><span>PUNTOS ANALIZADOS</span><strong>{areaReport.groundSampleCount}</strong></div>
+                </div>
+                <div className="area-source-note">{areaSourceLabel}</div>
+                <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. El porcentaje representa puntos muestreados, no una medición topográfica certificada.</div>
+                <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
+              </div>
+            )}
+            <div className="area-model-disclaimer">La capa numérica de relieve/superficie disponible en esta integración es de 5 m y procede de la primera cobertura LiDAR. Puede omitir cambios recientes, copas permeables, toldos, pérgolas y mobiliario.</div>
+          </div>
+
           <div className="panel-legend">
             <div className="section-heading">
               <span className="section-index">04</span>
@@ -933,6 +1164,7 @@ export default function SolarisExperience() {
           <div className="panel-disclaimer">
             <span className="info-symbol">i</span>
             <p>Estimación con huellas OSM y alturas de calidad mixta. Aún no incluye LiDAR, árboles, toldos ni fachadas detalladas; no garantiza el sol de una mesa concreta.</p>
+          </div>
           </div>
         </aside>
 
@@ -992,6 +1224,22 @@ export default function SolarisExperience() {
             <span className="chip-divider" />
             {time}
           </div>
+          <div className="map-layer-toolbar" aria-label="Capas de referencia">
+            <button type="button" className={terrainOverlay ? "map-layer-button is-active" : "map-layer-button"} aria-pressed={terrainOverlay} onClick={() => setTerrainOverlay((value) => !value)} title="Mostrar el modelo del terreno del IGN, primera cobertura LiDAR">
+              <span aria-hidden="true">⌁</span> RELIEVE
+            </button>
+            <button type="button" className={lidarOverlay ? "map-layer-button is-active" : "map-layer-button"} aria-pressed={lidarOverlay} onClick={() => setLidarOverlay((value) => !value)} title="Mostrar el mapa de superficies LiDAR PNOA, primera cobertura">
+              <span aria-hidden="true">▦</span> LiDAR
+            </button>
+          </div>
+          {drawingArea && (
+            <div className="map-draw-toolbar" role="status" aria-live="polite">
+              <div><strong>DELIMITA LA ZONA</strong><span>{areaVertices.length} puntos · mínimo 3</span></div>
+              <button type="button" onClick={() => setAreaVertices((points) => points.slice(0, -1))} disabled={areaVertices.length === 0}>Deshacer</button>
+              <button type="button" className="is-finish" onClick={runAreaAnalysis} disabled={areaVertices.length < 3 || analysingArea}>Analizar</button>
+              <button type="button" onClick={cancelAreaDrawing} aria-label="Cancelar dibujo">×</button>
+            </div>
+          )}
           <div className="map-bottom-left">
             <span className="map-scale-line" />
             <span>
@@ -1008,7 +1256,7 @@ export default function SolarisExperience() {
                         : "SIN GEOMETRÍAS DE SOMBRA"}
             </span>
           </div>
-          <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap</div>
+          <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap · © IGN/CNIG (CC BY 4.0)</div>
         </div>
       </section>
 
