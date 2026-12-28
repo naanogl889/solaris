@@ -673,14 +673,21 @@ export default function SolarisExperience() {
     setPlaying(false);
   };
 
+  const formatSolarMomentStep = (moment: Date | null) => {
+    if (!moment || !Number.isFinite(moment.getTime())) return "—";
+    const exactMinute = minutesFromClock(formatClock(moment));
+    return clockFromMinutes(Math.round(exactMinute / 5) * 5);
+  };
+
   const setSolarMoment = (moment: Date | null) => {
-    if (!moment || !Number.isFinite(moment.getTime())) return;
-    setTime(formatClock(moment));
+    const snappedTime = formatSolarMomentStep(moment);
+    if (snappedTime === "—") return;
+    setTime(snappedTime);
     setPlaying(false);
   };
 
   const isSolarMomentSelected = (moment: Date | null) =>
-    Boolean(moment && formatClock(moment) === time);
+    Boolean(moment && formatSolarMomentStep(moment) === time);
 
   const updateDate = (value: string) => {
     if (value) {
@@ -796,9 +803,9 @@ export default function SolarisExperience() {
                 onClick={() => setSolarMoment(solar.sunrise)}
                 disabled={!solar.sunrise}
                 aria-pressed={isSolarMomentSelected(solar.sunrise)}
-                title={`Ir a la salida del sol: ${sunrise}`}
+                title={`Ir a la salida del sol (paso de 5 minutos): ${formatSolarMomentStep(solar.sunrise)}`}
               >
-                <span>SALIDA</span><strong>{sunrise}</strong>
+                <span>SALIDA</span><strong>{formatSolarMomentStep(solar.sunrise)}</strong>
               </button>
               <button
                 type="button"
@@ -806,9 +813,9 @@ export default function SolarisExperience() {
                 onClick={() => setSolarMoment(solar.solarNoon)}
                 disabled={!solar.solarNoon}
                 aria-pressed={isSolarMomentSelected(solar.solarNoon)}
-                title={`Ir al mediodía solar: ${solarNoon}`}
+                title={`Ir al mediodía solar (paso de 5 minutos): ${formatSolarMomentStep(solar.solarNoon)}`}
               >
-                <span>MEDIODÍA</span><strong>{solarNoon}</strong>
+                <span>MEDIODÍA</span><strong>{formatSolarMomentStep(solar.solarNoon)}</strong>
               </button>
               <button
                 type="button"
@@ -816,9 +823,9 @@ export default function SolarisExperience() {
                 onClick={() => setSolarMoment(solar.sunset)}
                 disabled={!solar.sunset}
                 aria-pressed={isSolarMomentSelected(solar.sunset)}
-                title={`Ir a la puesta de sol: ${sunset}`}
+                title={`Ir a la puesta de sol (paso de 5 minutos): ${formatSolarMomentStep(solar.sunset)}`}
               >
-                <span>PUESTA</span><strong>{sunset}</strong>
+                <span>PUESTA</span><strong>{formatSolarMomentStep(solar.sunset)}</strong>
               </button>
             </div>
             <div className="timeline-actions">
