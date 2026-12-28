@@ -336,21 +336,46 @@ export default function SolarisExperience() {
             type: "fill-extrusion",
             source: "solaris-openfreemap",
             "source-layer": "building",
-            minzoom: 14.5,
-            filter: ["!=", ["get", "hide_3d"], true],
+            minzoom: 15,
+            // Follow OpenMapTiles' 3D rules: do not draw outlines hidden by
+            // building parts, and never invent a height for missing data.
+            filter: [
+              "all",
+              ["!=", ["get", "hide_3d"], true],
+              ["has", "render_height"],
+              ["has", "render_min_height"],
+              [">=", ["to-number", ["get", "render_height"]], 2],
+              ["<=", ["to-number", ["get", "render_height"]], 300],
+              [">=", ["to-number", ["get", "render_min_height"]], 0],
+              ["<", ["to-number", ["get", "render_min_height"]], ["to-number", ["get", "render_height"]]]
+            ],
             paint: {
-              "fill-extrusion-color": "#b9c9c0",
+              // Keep the buildings in the neutral Positron palette, while
+              // respecting an explicit OSM material colour when present.
+              "fill-extrusion-color": ["coalesce", ["get", "colour"], "#d7d4cb"],
+              // Prevent low-zoom generalized blocks from appearing as full
+              // height towers. Heights rise smoothly between zoom 15 and 16.
               "fill-extrusion-height": [
-                "coalesce",
-                ["to-number", ["get", "render_height"]],
-                9
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                15,
+                0,
+                16,
+                ["to-number", ["get", "render_height"]]
               ],
               "fill-extrusion-base": [
-                "coalesce",
-                ["to-number", ["get", "render_min_height"]],
-                0
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                15,
+                0,
+                16,
+                ["to-number", ["get", "render_min_height"]]
               ],
-              "fill-extrusion-opacity": 0.92
+              "fill-extrusion-opacity": 0.94,
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-ambient-occlusion-wall-intensity": 0.24
             }
           }, firstSymbolLayer);
 
