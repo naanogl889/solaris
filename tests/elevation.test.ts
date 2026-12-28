@@ -28,4 +28,9 @@ describe("IGN elevation grid utilities",()=>{
   const dsm={...dtm,values:vals};
   assert.equal(isSurfaceShadowedAtUtm(12,12,90,70,dtm,dsm,20),false);
  });
+ it("returns unknown instead of clear sun when the raster ray leaves its coverage",()=>{
+  const dtm={ncols:5,nrows:5,xllcorner:0,yllcorner:0,cellsize:5,nodata:-9999,values:new Array(25).fill(0)};
+  const dsm={...dtm,values:new Array(25).fill(0)};
+  assert.equal(isSurfaceShadowedAtUtm(17,12,90,30,dtm,dsm,20),null);
+ });
 });

@@ -155,10 +155,16 @@ export function isSurfaceShadowedAtUtm(
   const tangent = Math.tan(elevationDegrees * Math.PI / 180);
   const step = Math.max(dsm.cellsize, 5);
 
+  let incompleteCoverage = false;
   for (let distance = step; distance <= maxDistanceMeters; distance += step) {
     const surface = sampleElevation(dsm, x + east * distance, y + north * distance);
-    if (surface === null) continue;
+    if (surface === null) {
+      incompleteCoverage = true;
+      continue;
+    }
     if (surface > ground + distance * tangent + 1.1) return true;
   }
-  return false;
+  // Missing cells must not be interpreted as clear sky. The caller then
+  // falls back to the OSM building ray test for that sample.
+  return incompleteCoverage ? null : false;
 }

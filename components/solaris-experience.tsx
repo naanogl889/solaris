@@ -860,7 +860,10 @@ export default function SolarisExperience() {
         surface ? "IGN/CNIG · PNOA-LiDAR 1.ª cobertura · MDT/MDS 5 m" : "Terreno LiDAR no disponible",
         usedLocalBuildings ? analysisBuildings.length.toLocaleString("es-ES") + " edificios OSM del entorno" : "edificios OSM ya cargados"
       ];
-      setAreaSourceLabel(sources.join(" · "));
+      const terrainCoverage = result?.terrainCoveragePercent ?? 0;
+      setAreaSourceLabel(sources.join(" · ") + (terrainCoverage > 0
+        ? " · cobertura LiDAR " + Math.round(terrainCoverage) + "%"
+        : ""));
       setAreaStatus(result
         ? ""
         : "No se puede calcular esta zona. Dibuja un área de entre 8 y 25.000 m² y evita perímetros muy alargados.");
@@ -1198,7 +1201,7 @@ export default function SolarisExperience() {
                   <div><span>PUNTOS ANALIZADOS</span><strong>{areaReport.groundSampleCount}</strong></div>
                 </div>
                 <div className="area-source-note">{areaSourceLabel}</div>
-                <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. El porcentaje representa puntos muestreados, no una medición topográfica certificada.</div>
+                <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. LiDAR válido en {Math.round(areaReport.terrainCoveragePercent)}% de las muestras. El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
                 <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
               </div>
             )}

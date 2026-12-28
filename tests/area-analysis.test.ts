@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {describe,it} from "node:test";
 import {analyseAreaSunExposure} from "../lib/area-analysis";
+import {lonLatToUtm30} from "../lib/elevation";
 import type {BuildingFeature} from "../lib/solar";
 const building:BuildingFeature={type:"Feature",id:1,properties:{height:12,heightSource:"tag"},geometry:{type:"Polygon",coordinates:[[[-5.9920,37.3880],[-5.9919,37.3880],[-5.9919,37.3881],[-5.9920,37.3881],[-5.9920,37.3880]]]}};
 describe("area sunlight analysis",()=>{
@@ -9,6 +10,16 @@ describe("area sunlight analysis",()=>{
   assert.ok(result);assert.ok(result.areaM2>1000);assert.ok(result.groundSampleCount>10);
   assert.ok(result.sunlitNowPercent>=0&&result.sunlitNowPercent<=100);assert.ok(result.averageSunHours>=0&&result.averageSunHours<=16);
   assert.ok(result.fourPlusHoursPercent>=0&&result.fourPlusHoursPercent<=100);assert.equal(result.terrainUsed,false);
+ });
+ it("reports actual LiDAR raster coverage across the sampled area",()=>{
+  const ring=[[-5.9924,37.3878],[-5.9915,37.3878],[-5.9915,37.3885],[-5.9924,37.3885]];
+  const projected=lonLatToUtm30(-5.9920,37.3881);
+  const grid={ncols:120,nrows:120,xllcorner:projected.x-300,yllcorner:projected.y-300,cellsize:5,nodata:-9999,values:new Array(14400).fill(15)};
+  const result=analyseAreaSunExposure(ring,[building],new Date("2026-06-21T12:00:00Z"),{dtm:grid,dsm:grid});
+  assert.ok(result);
+  assert.equal(result.terrainUsed,true);
+  assert.equal(result.terrainSampleCount,result.groundSampleCount);
+  assert.equal(result.terrainCoveragePercent,100);
  });
  it("rejects self-crossing polygons rather than reporting false exposure",()=>{
   const originLng=-5.9920,originLat=37.3880;

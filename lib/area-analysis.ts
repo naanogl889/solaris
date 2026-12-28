@@ -5,7 +5,7 @@ import {
   isLocalPointInBuildingShadow,
   type BuildingFeature
 } from "@/lib/solar";
-import { isSurfaceShadowedAtUtm, lonLatToUtm30, type ElevationGrid } from "@/lib/elevation";
+import { isSurfaceShadowedAtUtm, lonLatToUtm30, sampleElevation, type ElevationGrid } from "@/lib/elevation";
 
 export type AreaExposureResult = {
   areaM2: number;
@@ -16,6 +16,8 @@ export type AreaExposureResult = {
   groundSampleCount: number;
   sampleSpacingMeters: number;
   terrainUsed: boolean;
+  terrainSampleCount: number;
+  terrainCoveragePercent: number;
 };
 export type AreaExposureSurface = { dtm: ElevationGrid; dsm: ElevationGrid };
 
@@ -95,14 +97,17 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   if(maxX-minX>600||maxY-minY>600)return null;
   const spacing=Math.max(2,Math.sqrt(((maxX-minX)*(maxY-minY))/360));
   const buildingIndex=createLocalBuildingShadowIndex(buildings,originLng,originLat);
-  const samples:Array<{lng:number;lat:number;x:number;y:number;localX:number;localY:number}>=[];
+  const samples:Array<{lng:number;lat:number;x:number;y:number;localX:number;localY:number;terrainAvailable:boolean}>=[];
   for(let y=minY+spacing/2;y<maxY;y+=spacing){
     for(let x=minX+spacing/2;x<maxX;x+=spacing){
       if(!inside(x,y,ring))continue;
       const lng=originLng+x/(111320*Math.cos(originLat*Math.PI/180)),lat=originLat+y/110574;
       if(isLocalPointInsideBuildingFootprint(x,y,buildingIndex))continue;
       const utm=surface?lonLatToUtm30(lng,lat):{x:0,y:0};
-      samples.push({lng,lat,x:utm.x,y:utm.y,localX:x,localY:y});
+      const terrainAvailable = Boolean(surface &&
+        sampleElevation(surface.dtm, utm.x, utm.y) !== null &&
+        sampleElevation(surface.dsm, utm.x, utm.y) !== null);
+      samples.push({lng,lat,x:utm.x,y:utm.y,localX:x,localY:y,terrainAvailable});
       if(samples.length>=450)break;
     }
     if(samples.length>=450)break;
@@ -128,6 +133,7 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   }
   const averageSunHours=hours.reduce((s,v)=>s+v,0)/hours.length;
   const fourPlus=hours.filter(v=>v>=4).length;
+  const terrainSampleCount=samples.filter(sample=>sample.terrainAvailable).length;
   return {
     areaM2,
     groundCoveragePercent:Math.min(100,(samples.length*spacing*spacing/areaM2)*100),
@@ -136,6 +142,8 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
     fourPlusHoursPercent:(fourPlus/samples.length)*100,
     groundSampleCount:samples.length,
     sampleSpacingMeters:spacing,
-    terrainUsed:Boolean(surface)
+    terrainUsed:terrainSampleCount>0,
+    terrainSampleCount,
+    terrainCoveragePercent:(terrainSampleCount/samples.length)*100
   };
 }
