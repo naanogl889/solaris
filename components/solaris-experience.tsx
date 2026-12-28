@@ -202,6 +202,8 @@ export default function SolarisExperience() {
   const [drawingArea, setDrawingArea] = useState(false);
   const drawingAreaRef = useRef(false);
   const [areaVertices, setAreaVertices] = useState<number[][]>([]);
+  const areaVerticesRef = useRef<number[][]>([]);
+  areaVerticesRef.current = areaVertices;
   const [areaReport, setAreaReport] = useState<ReturnType<typeof analyseAreaSunExposure> | null>(null);
   const [areaStatus, setAreaStatus] = useState("");
   const [areaSourceLabel, setAreaSourceLabel] = useState("");
@@ -261,7 +263,7 @@ export default function SolarisExperience() {
 
   useEffect(() => {
     areaAnalysisRevisionRef.current += 1;
-    if (areaVertices.length >= 3) {
+    if (areaVerticesRef.current.length >= 3) {
       setAreaReport(null);
       setAreaSourceLabel("");
       setAreaStatus("Has cambiado la fecha o la hora. Vuelve a analizar esta zona para actualizar la estimación.");
