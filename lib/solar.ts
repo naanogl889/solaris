@@ -22,6 +22,8 @@ export type SolarMetrics = {
   /** Solar azimuth in degrees clockwise from true north (0=N, 90=E, 180=S, 270=W). */
   azimuth: number;
   sunrise: Date | null;
+  /** True solar noon for the selected Madrid civil date. */
+  solarNoon: Date | null;
   sunset: Date | null;
   /** Ground-shadow bearing in degrees clockwise from true north. */
   shadowBearing: number;
@@ -84,6 +86,7 @@ export function getSolarMetrics(date: Date, latitude: number, longitude: number)
       elevation: Number.NaN,
       azimuth: Number.NaN,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: Number.NaN,
       maximumElevation: Number.NaN
@@ -104,6 +107,7 @@ export function getSolarMetrics(date: Date, latitude: number, longitude: number)
     elevation,
     azimuth,
     sunrise: times.sunrise,
+    solarNoon: times.solarNoon,
     sunset: times.sunset,
     shadowBearing: normalizeBearing(azimuth + 180),
     maximumElevation
