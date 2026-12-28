@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Validate LiDAR processing scripts
+        run: python3 -m py_compile scripts/lidar/*.py
+
       - name: Typecheck
         run: npm run typecheck
 
