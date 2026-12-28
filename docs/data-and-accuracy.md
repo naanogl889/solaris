@@ -45,7 +45,7 @@ Referencia: [Servicios WMS del Catastro](https://www.catastro.hacienda.gob.es/es
 OSM aporta calles, nombres, usos, POIs, huellas y atributos auxiliares como `height` o `building:levels`. Los datos se mantienen sujetos a ODbL y requieren atribución.
 
 SOLARIS usa dos rutas complementarias:
-- **OpenFreeMap / OpenMapTiles:** teselas vectoriales CDN para dibujar inmediatamente edificios 3D visibles, con `render_height` y `render_min_height` aproximados. No depende de una consulta de geometría por viewport.
+- **OpenFreeMap Positron / OpenMapTiles:** el mapa base y la extrusión 3D comparten el mismo origen vectorial `openmaptiles`, evitando desajustes entre huellas de proveedores diferentes. La capa 3D solo utiliza `render_height` y `render_min_height` válidos, excluye `hide_3d` y anima la extrusión entre los niveles de zoom 15 y 16. No inventa alturas cuando faltan atributos.
 - **Overpass:** descarga en segundo plano de huellas detalladas para generar sombras y consultar puntos. Las dos instancias públicas se prueban en paralelo y las respuestas se cachean 30 minutos.
 
 OSM es útil como capa viva de contexto, pero las alturas inferidas a partir del número de plantas deben identificarse como estimaciones y nunca confundirse con observación LiDAR. Las teselas vectoriales agilizan la visualización inicial; no sustituyen a los datos geométricos detallados que necesita el modelo de sombras.
