@@ -1,1 +1,1 @@
-observed_at,longitude,latitude,observed_direct_sun,predicted_direct_sun,prediction_source,resolution_m,observer_note
+observed_at,longitude,latitude,observed_direct_sun,predicted_direct_sun,prediction_source,resolution_m,solar_elevation_degrees,solar_azimuth_degrees,vegetation_potential,observer_note
