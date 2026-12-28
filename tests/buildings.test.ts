@@ -1,6 +1,48 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { getOpenFreeMapBuildingMetrics } from "../lib/openfreemap-buildings";
+import {
+  getOpenFreeMapBuildingMetrics,
+  OPENFREEMAP_BUILDING_LAYER,
+  OPENFREEMAP_VECTOR_SOURCE_ID
+} from "../lib/openfreemap-buildings";
+
+describe("OpenFreeMap vector layer configuration", () => {
+  it("uses the same OpenMapTiles source as the Positron basemap", () => {
+    assert.equal(OPENFREEMAP_VECTOR_SOURCE_ID, "openmaptiles");
+    assert.equal(OPENFREEMAP_BUILDING_LAYER.source, "openmaptiles");
+    assert.equal(OPENFREEMAP_BUILDING_LAYER["source-layer"], "building");
+    assert.equal(OPENFREEMAP_BUILDING_LAYER.type, "fill-extrusion");
+  });
+
+  it("filters hidden outlines and requires valid building height attributes", () => {
+    const filter = JSON.stringify(OPENFREEMAP_BUILDING_LAYER.filter);
+    assert.match(filter, /hide_3d/);
+    assert.match(filter, /render_height/);
+    assert.match(filter, /render_min_height/);
+    assert.match(filter, /300/);
+    assert.doesNotMatch(filter, /9/);
+  });
+
+  it("ramps extrusions from zero at zoom 15 to the source height at zoom 16", () => {
+    const height = JSON.stringify(OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-height"]);
+    const base = JSON.stringify(OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-base"]);
+
+    assert.match(height, /interpolate/);
+    assert.match(height, /15,0,16/);
+    assert.match(height, /render_height/);
+    assert.match(base, /interpolate/);
+    assert.match(base, /15,0,16/);
+    assert.match(base, /render_min_height/);
+  });
+
+  it("uses a neutral base colour, vertical gradient and restrained ambient occlusion", () => {
+    const paint = OPENFREEMAP_BUILDING_LAYER.paint;
+    assert.equal(paint["fill-extrusion-opacity"], 0.94);
+    assert.equal(paint["fill-extrusion-vertical-gradient"], true);
+    assert.equal(paint["fill-extrusion-ambient-occlusion-wall-intensity"], 0.24);
+    assert.deepEqual(paint["fill-extrusion-color"], ["coalesce", ["get", "colour"], "#d7d4cb"]);
+  });
+});
 
 describe("OpenFreeMap 3D building attributes", () => {
   it("accepts valid render heights and minimum heights", () => {
