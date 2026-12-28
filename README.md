@@ -18,7 +18,7 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 - Base cartográfica Positron de OpenFreeMap y edificios 3D desde el mismo origen vectorial OpenMapTiles, sin mezclar huellas de proveedores distintos ni esperar a Overpass.
 - Consulta en segundo plano de huellas OSM mediante Overpass para las sombras y la comprobación puntual; los dos servidores se consultan en paralelo y las respuestas se cachean durante 30 minutos.
 - Búsqueda de direcciones mediante Nominatim.
-- Extrusión 3D de edificios, diferenciando alturas etiquetadas, alturas inferidas por plantas y alturas genéricas.
+- Extrusión 3D de edificios, diferenciando alturas OSM explícitas, estimaciones por plantas, datos vectoriales y alturas genéricas.
 - Capa de sombra georreferenciada que barre cada huella de edificio según el vector solar, conservando mejor entrantes y patios que una envolvente convexa.
 - Consulta ampliada de edificios hacia el lado desde el que llega la luz para captar sombras que entran desde fuera de la vista.
 - Selección de cualquier punto del mapa: comprobación del rayo solar contra huellas de edificios y su altura estimada; distingue también cuando se pulsa sobre un edificio.
@@ -39,7 +39,7 @@ Las decisiones de diseño se contrastaron con estas referencias:
 No se han añadido dependencias de interfaz ni servicios de pago para aplicar estos patrones. Las animaciones respetan la preferencia del usuario por movimiento reducido.
 ## Precisión y limitaciones
 
-Las sombras actuales son **orientativas**, no una simulación física de precisión. La capa del mapa barre la huella de cada edificio según el vector solar y conserva mejor sus entrantes y patios. El comprobador de un punto lanza un rayo hacia el Sol e intersecta las huellas OSM, comparando la altura del rayo con la del edificio. El modelo geométrico del mapa supone edificios verticales sobre terreno localmente plano, alturas OSM y una longitud máxima de sombra de 1,8 km. El análisis de áreas incorpora la primera cobertura de terreno/superficie LiDAR a 5 m cuando está disponible, pero sigue dependiendo de la precisión de las huellas y no es una simulación física de fachadas, copas permeables o toldos.
+Las sombras actuales son **orientativas**, no una simulación física de precisión. La capa del mapa barre la huella de cada edificio según el vector solar y conserva mejor sus entrantes y patios. Las alturas OSM se convierten desde unidades métricas o imperiales, y las estructuras elevadas conservan su cota de arranque. El comprobador de un punto lanza un rayo hacia el Sol e intersecta las huellas OSM, comparando la altura del rayo con el intervalo vertical del edificio. El modelo geométrico del mapa supone edificios verticales sobre terreno localmente plano, alturas OSM y una longitud máxima de sombra de 1,8 km. El análisis de áreas incorpora la primera cobertura de terreno/superficie LiDAR a 5 m cuando está disponible, pero sigue dependiendo de la precisión de las huellas y no es una simulación física de fachadas, copas permeables o toldos.
 
 Todavía no se incorporan:
 - Una simulación completa de oclusión de toldos, pérgolas, árboles pequeños y mobiliario urbano. El MDS nacional de primera cobertura sí aporta obstáculos y vegetación a 5 m, pero su antigüedad y resolución no permiten resolverlos todos.

@@ -69,11 +69,19 @@ export const DETAILED_OSM_BUILDING_LAYER = {
       ["linear"],
       ["zoom"],
       OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
-      0,
+      ["coalesce", ["to-number", ["get", "minHeight"]], 0],
       OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM,
       ["to-number", ["get", "height"]]
     ],
-    "fill-extrusion-base": ["coalesce", ["to-number", ["get", "minHeight"]], 0],
+    "fill-extrusion-base": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
+      0,
+      OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM,
+      ["coalesce", ["to-number", ["get", "minHeight"]], 0]
+    ],
     "fill-extrusion-opacity": 0.94,
     "fill-extrusion-vertical-gradient": true,
     "fill-extrusion-ambient-occlusion-wall-intensity": 0.24

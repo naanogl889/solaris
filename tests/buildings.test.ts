@@ -44,13 +44,17 @@ describe("OpenFreeMap vector layer configuration", () => {
     assert.equal(DETAILED_OSM_BUILDING_LAYER.minzoom, OPENFREEMAP_3D_BUILDING_MIN_ZOOM);
   });
 
-  it("uses the same zoom ramp for detailed OSM height and live vector height", () => {
-    const liveHeight = OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-height"];
-    const detailedHeight = DETAILED_OSM_BUILDING_LAYER.paint["fill-extrusion-height"];
-
-    assert.equal(detailedHeight[3], liveHeight[3]);
-    assert.equal(detailedHeight[4], liveHeight[4]);
-    assert.equal(detailedHeight[5], liveHeight[5]);
+  it("ramps detailed OSM buildings from their raised base to their measured roof", () => {
+    const height = DETAILED_OSM_BUILDING_LAYER.paint["fill-extrusion-height"];
+    const base = DETAILED_OSM_BUILDING_LAYER.paint["fill-extrusion-base"];
+    assert.equal(height[3], OPENFREEMAP_3D_BUILDING_MIN_ZOOM);
+    assert.deepEqual(height[4], ["coalesce", ["to-number", ["get", "minHeight"]], 0]);
+    assert.equal(height[5], OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM);
+    assert.deepEqual(height[6], ["to-number", ["get", "height"]]);
+    assert.equal(base[3], OPENFREEMAP_3D_BUILDING_MIN_ZOOM);
+    assert.equal(base[4], 0);
+    assert.equal(base[5], OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM);
+    assert.deepEqual(base[6], ["coalesce", ["to-number", ["get", "minHeight"]], 0]);
   });
 
   it("uses the same OpenMapTiles source as the Positron basemap", () => {

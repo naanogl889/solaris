@@ -1,6 +1,6 @@
 # Datos geográficos y estrategia de precisión
 
-Última revisión: 27 de diciembre de 2026.
+Última revisión: 28 de diciembre de 2026.
 
 Este documento define cómo evolucionar desde las sombras aproximadas del prototipo hasta un modelo espacial verificable. No implica que los datos LiDAR ya estén descargados o procesados en producción.
 
