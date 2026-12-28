@@ -14,7 +14,8 @@ export async function GET(request: NextRequest) {
     url.searchParams.set("limit", "1");
     url.searchParams.set("accept-language", "es");
     url.searchParams.set("countrycodes", "es");
-    url.searchParams.set("q", query + ", Sevilla");
+    // Do not bias every search towards the initial demo city: SOLARIS covers Spain.
+    url.searchParams.set("q", query);
 
     const response = await fetch(url, {
       headers: {

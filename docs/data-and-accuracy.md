@@ -157,3 +157,6 @@ Fuentes de los servicios: [MDT 5 m del IGN](https://api-coverages.idee.es/collec
 La conversión de alturas OSM reconoce unidades métricas, centímetros, milímetros, pies y pulgadas; rechaza valores compuestos o implausibles en vez de aceptar un prefijo numérico parcial. Para edificios sin una altura válida se usa una estimación genérica coherente de 5 m, que se identifica como tal. Las plantas se estiman a 3 m por nivel y sólo se aceptan números enteros. Las sombras del mapa admiten alturas validadas hasta 300 m y limitan la longitud horizontal a 1.800 m; la consulta de edificios se amplía con el mismo alcance máximo hacia el lado desde el que llega la luz. La comprobación de punto y el análisis de áreas evalúan si el rayo atraviesa el intervalo vertical entre la base elevada y la cubierta del edificio.
 
 Las piezas geométricas de un mismo barrido se componen con opacidad de capa, no acumulando opacidad por cada pieza solapada. Esto evita que un mismo terreno se oscurezca repetidamente cuando dos cuadriláteros del mismo edificio coinciden.
+
+
+**Cobertura UTM del WCS:** el endpoint numérico utiliza EPSG:25830 y limita las descargas aproximadamente a longitudes -6°…0°. Fuera de ese huso se mantiene el análisis OSM sin terreno LiDAR; no se proyectan coordenadas de otros husos con la transformación UTM 30.

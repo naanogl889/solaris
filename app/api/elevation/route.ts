@@ -53,7 +53,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Faltan coordenadas del área." }, { status: 400 });
   }
   if (
-    (west as number) < -9.5 || (east as number) > 4.5 ||
+    // The WCS coverage and forward projection in this route are EPSG:25830.
+    // Do not project locations in UTM zones 29/31 with a zone-30 transform.
+    (west as number) < -6.1 || (east as number) > 0.1 ||
     (south as number) < 35 || (north as number) > 44.5 ||
     (east as number) <= (west as number) || (north as number) <= (south as number) ||
     (east as number) - (west as number) > 0.02 ||

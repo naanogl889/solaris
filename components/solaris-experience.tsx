@@ -866,7 +866,19 @@ export default function SolarisExperience() {
       const result = results[0];
       const lng = Number(result.lon);
       const lat = Number(result.lat);
-      mapRef.current?.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
+      if (
+        !Number.isFinite(lng) || !Number.isFinite(lat) ||
+        lng < -180 || lng > 180 || lat < -90 || lat > 90 ||
+        !result.display_name
+      ) {
+        setMapMessage("El buscador ha devuelto unas coordenadas no válidas. Prueba otra búsqueda.");
+        return;
+      }
+      if (!mapRef.current) {
+        setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
+        return;
+      }
+      mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
       setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
       setSelectedLocation({ lat, lng });
       setSelectedPoint(null);
