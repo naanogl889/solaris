@@ -18,7 +18,8 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "suncalc": "2.1.4"
+    "suncalc": "2.1.4",
+    "geotiff": "3.0.5"
   },
   "devDependencies": {
     "@types/node": "22.19.1",
