@@ -266,7 +266,7 @@ describe("solar position and shadow geometry", () => {
 
   it("increases daylight intensity with solar elevation and darkens at night", () => {
     const low = getSolarVisualState({
-      elevation: 8,
+      elevation: 3,
       azimuth: 100,
       sunrise: null,
       sunset: null,
@@ -290,10 +290,24 @@ describe("solar position and shadow geometry", () => {
       maximumElevation: 30
     });
 
+    const twilight = getSolarVisualState({
+      elevation: -3,
+      azimuth: 270,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 90,
+      maximumElevation: 30
+    });
+
     assert.ok(high.intensity > low.intensity);
     assert.ok(high.darkness < low.darkness);
+    assert.ok(high.sunlight > low.sunlight && low.sunlight > 0);
     assert.equal(night.intensity, 0);
+    assert.equal(night.sunlight, 0);
+    assert.ok(night.darkness >= 0.8, "astronomical night should be visibly dark");
     assert.equal(night.visible, false);
+    assert.ok(twilight.darkness > 0.4 && twilight.darkness < night.darkness);
+    assert.equal(twilight.sunlight, 0, "twilight below the horizon has no direct daylight wash");
   });
 
   it("keeps the summer noon Sun closer to zenith than the winter noon Sun", () => {
