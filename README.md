@@ -10,7 +10,7 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 - Mapa 3D navegable con fecha y hora seleccionables.
 - Posición solar calculada para fecha, hora y coordenadas locales de Europe/Madrid.
 - Brújula celeste con azimut y elevación reales (norte arriba, este a la derecha y el cenit en el centro).
-- Selector horario completo (00:00–23:45) y recorrido temporal en pasos de 15 minutos con transición animada del marcador solar.
+- Selector horario completo (00:00–23:55) con precisión de 5 minutos, accesos directos a salida del sol, mediodía solar y puesta de sol, y recorrido animado en pasos de 15 minutos.
 - Luminosidad ambiental del mapa adaptada a la elevación solar; el indicador representa intensidad geométrica teórica, no superficie iluminada.
 - Base cartográfica Positron de OpenFreeMap y edificios 3D desde el mismo origen vectorial OpenMapTiles, sin mezclar huellas de proveedores distintos ni esperar a Overpass.
 - Consulta en segundo plano de huellas OSM mediante Overpass para las sombras y la comprobación puntual; los dos servidores se consultan en paralelo y las respuestas se cachean durante 30 minutos.
@@ -21,6 +21,19 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 - Selección de cualquier punto del mapa: comprobación del rayo solar contra huellas de edificios y su altura estimada; distingue también cuando se pulsa sobre un edificio.
 - Indicador visible de procedencia de altura de cada edificio: etiqueta OSM, número de plantas o altura genérica estimada.
 
+## Sistema visual e interacción
+
+La interfaz prioriza el mapa 3D y utiliza una única fuente de luz: la posición solar calculada para el instante seleccionado. La línea temporal es la interacción principal; permite ajustar la hora en pasos de 5 minutos o saltar a salida, mediodía solar y puesta de sol. El indicador circular resume la intensidad solar directa teórica y las métricas se organizan en una cuadrícula compacta tipo bento.
+
+Las decisiones de diseño se contrastaron con estas referencias:
+- [60fps.design](https://60fps.design): transiciones breves, estados claros y feedback progresivo. Su MCP de pago se centra en animaciones iOS, por lo que no se incorpora al frontend web.
+- [Component Gallery](https://component.gallery): controles con estados identificables, accesibles y consistentes.
+- [Realtime Colors](https://www.realtimecolors.com): colores semánticos y revisión del contraste de texto.
+- [Bento Grids](https://bentogrids.com): agrupación compacta de métricas sin competir con el mapa.
+- [ShaderGradient](https://shadergradient.co): se descarta un segundo canvas 3D animado para no competir por la GPU con MapLibre; el tratamiento ambiental se realiza con CSS ligero.
+- [Footer.design](https://footer.design): se mantiene un pie de página compacto, propio de una herramienta de trabajo y no de una landing comercial.
+
+No se han añadido dependencias de interfaz ni servicios de pago para aplicar estos patrones. Las animaciones respetan la preferencia del usuario por movimiento reducido.
 ## Precisión y limitaciones
 
 Las sombras actuales son **orientativas**, no una simulación física de precisión. La capa del mapa barre la huella de cada edificio según el vector solar y conserva mejor sus entrantes y patios. El comprobador de un punto lanza un rayo hacia el Sol e intersecta las huellas OSM, comparando la altura del rayo con la del edificio. Ambos modelos suponen terreno plano y edificios de paredes verticales, y dependen de la precisión de las huellas y alturas disponibles.
