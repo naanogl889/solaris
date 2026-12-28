@@ -70,6 +70,12 @@ export async function POST(request: NextRequest) {
   if (buildings.length !== rawBuildings.length) {
     return NextResponse.json({ error: "La geometría de edificios contiene elementos no válidos." }, { status: 400 });
   }
+  const buildingVertexCount = buildings.reduce(
+    (total, building) => total + building.geometry.coordinates[0].length, 0
+  );
+  if (buildingVertexCount > 300_000) {
+    return NextResponse.json({ error: "La geometría de edificios supera el límite de vértices permitido." }, { status: 413 });
+  }
 
   const areaBounds = getAreaBounds(ring as number[][]);
   if (!areaBounds || areaBounds.west < -6.1 || areaBounds.east > 0.1 ||
