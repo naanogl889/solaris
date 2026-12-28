@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
-import { OPENFREEMAP_BUILDING_LAYER } from "@/lib/openfreemap-buildings";
+import {
+  OPENFREEMAP_BUILDING_LAYER,
+  OPENFREEMAP_STYLE_URL
+} from "@/lib/openfreemap-buildings";
 import {
   EMPTY_FEATURES,
   formatClock,
@@ -262,7 +265,7 @@ export default function SolarisExperience() {
           // Use the same OpenFreeMap/OpenMapTiles data source for the
           // Positron basemap and the 3D building layer. Mixing independent
           // CARTO and OpenFreeMap footprints caused doubled/misaligned edges.
-          style: "https://tiles.openfreemap.org/styles/positron",
+          style: OPENFREEMAP_STYLE_URL,
           center: [SEVILLE.lng, SEVILLE.lat],
           zoom: 16.2,
           pitch: 45,
