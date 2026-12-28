@@ -138,7 +138,8 @@ export default function SolarisExperience() {
   const lightPercent = Math.round(solarVisual.intensity * 100);
   const selectedPointShade = useMemo(() => {
     if (!selectedPoint) return null;
-    if (solar.elevation <= 0) return { title: "Noche", detail: "El Sol está bajo el horizonte." };
+    if (solar.elevation <= -6) return { title: "Noche", detail: "El Sol está bajo el horizonte y no hay luz solar directa." };
+    if (solar.elevation <= 0) return { title: "Crepúsculo", detail: "El Sol está justo bajo el horizonte; ya no hay luz solar directa." };
     if (solar.elevation <= 2) return { title: "Sol rasante", detail: "Las sombras son muy largas y el modelo no evalúa este ángulo." };
     if (loadingBuildings) return { title: "Actualizando datos", detail: "Estamos cargando los edificios que pueden proyectar sombra sobre esta vista." };
     if (!dataUpdated || !buildings.length) return { title: "Sin datos suficientes", detail: "Todavía no hay edificios cargados para esta zona." };
@@ -669,7 +670,7 @@ export default function SolarisExperience() {
                   {solarPhase === "night" ? "NOCHE · SIN SOL DIRECTO" : solarPhase === "twilight" ? "AMANECER / ATARDECER" : "DÍA · SOL SOBRE HORIZONTE"}
                 </div>
               </div>
-              <div className="sun-symbol" aria-hidden="true">☼</div>
+              <div className={solarPhase === "night" ? "sun-symbol is-night" : "sun-symbol"} aria-hidden="true">{solarPhase === "night" ? "☾" : solarPhase === "twilight" ? "◐" : "☼"}</div>
             </div>
             <div className="sun-stats">
               <div><span>ELEVACIÓN</span><strong>{elevationText}</strong></div>
