@@ -73,7 +73,7 @@ h1 em { font-style: normal; color: #805d34; }
 .play-button { border: 0; border-radius: 4px; height: 35px; padding: 0 11px; background: var(--green); color: white; font-size: 10px; display: inline-flex; align-items: center; gap: 9px; transition: background .2s; }
 .play-button:hover, .play-button.is-playing { background: #365447; }
 .play-button span { font-size: 10px; color: #e4b979; }
-.step-note { color: #9aa198; font: 8px var(--mono); }
+.step-note { color: #59665d; font: 8px var(--mono); }
 .sun-card { background: linear-gradient(135deg, #192b25 0%, #294337 100%); color: #fffefa; border-radius: 5px; padding: 16px 16px 13px; margin: 0 0 19px; }
 .sun-card-top { display: flex; align-items: flex-start; justify-content: space-between; }
 .sun-card-kicker { color: #aeb9af; font-size: 8px; }
@@ -97,7 +97,7 @@ h1 em { font-style: normal; color: #805d34; }
 .legend-swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
 .legend-shadow { background: #394e56; opacity: .82; }
 .legend-building { background: #b9c9c4; border: 1px solid #aebdb6; }
-.data-status { margin-top: 13px; display: flex; align-items: flex-start; gap: 7px; color: #9aa198; font: 8px/1.5 var(--mono); letter-spacing: -.02em; }
+.data-status { margin-top: 13px; display: flex; align-items: flex-start; gap: 7px; color: #59665d; font: 8px/1.5 var(--mono); letter-spacing: -.02em; }
 .status-pulse { width: 5px; height: 5px; flex: 0 0 auto; background: #8fa17e; border-radius: 50%; margin-top: 3px; }
 .status-pulse.is-loading { background: #d3a05c; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
@@ -117,7 +117,7 @@ h1 em { font-style: normal; color: #805d34; }
 .map-scale-line { width: 22px; height: 1px; background: #7d8a80; position: relative; }
 .map-scale-line:before, .map-scale-line:after { content: ''; position: absolute; width: 1px; height: 5px; background: #7d8a80; top: -2px; }
 .map-scale-line:before { left: 0; } .map-scale-line:after { right: 0; }
-.map-credit { position: absolute; z-index: 2; right: 9px; bottom: 5px; padding: 3px 5px; color: #68746d; background: #fffefaab; font-size: 7px; letter-spacing: .02em; }
+.map-credit { position: absolute; z-index: 2; right: 9px; bottom: 5px; padding: 3px 5px; color: #59665d; background: #fffefaed; font-size: 7px; letter-spacing: .02em; }
 .maplibregl-ctrl-group { border-radius: 4px !important; box-shadow: 0 3px 14px #25342a12 !important; overflow: hidden; }
 .maplibregl-ctrl-group button { width: 31px !important; height: 31px !important; }
 .maplibregl-ctrl-top-right { top: 72px !important; right: 12px !important; }
