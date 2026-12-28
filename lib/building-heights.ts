@@ -8,8 +8,19 @@ export type BuildingHeightMetrics = {
 
 export const DEFAULT_BUILDING_HEIGHT_METERS = 5;
 export const MAX_BUILDING_HEIGHT_METERS = 300;
-export const MAX_SHADOW_BUILDING_HEIGHT_METERS = 120;
+export const MAX_SHADOW_BUILDING_HEIGHT_METERS = 300;
 export const MAX_MAP_SHADOW_DISTANCE_METERS = 1800;
+
+/** Maximum up-sun fetch reach, consistent with the height and geometry caps. */
+export function getShadowFetchReachMeters(solarElevationDegrees: number): number {
+  if (!Number.isFinite(solarElevationDegrees) || solarElevationDegrees <= 0) return 100;
+  const tangent = Math.tan(solarElevationDegrees * Math.PI / 180);
+  if (!Number.isFinite(tangent) || tangent <= 0) return 100;
+  return Math.min(
+    MAX_MAP_SHADOW_DISTANCE_METERS,
+    Math.max(100, MAX_SHADOW_BUILDING_HEIGHT_METERS / tangent)
+  );
+}
 const METERS_PER_LEVEL = 3;
 
 /**

@@ -4,6 +4,7 @@ import {
   DEFAULT_BUILDING_HEIGHT_METERS,
   MAX_MAP_SHADOW_DISTANCE_METERS,
   MAX_SHADOW_BUILDING_HEIGHT_METERS,
+  getShadowFetchReachMeters,
   parseOsmBuildingHeights,
   parseOsmHeightMeters
 } from "../lib/building-heights";
@@ -62,8 +63,14 @@ describe("OSM building height parsing", () => {
     });
   });
 
-  it("keeps the conservative map limits explicit", () => {
-    assert.equal(MAX_SHADOW_BUILDING_HEIGHT_METERS, 120);
+  it("keeps the shadow height and map reach limits consistent", () => {
+    assert.equal(MAX_SHADOW_BUILDING_HEIGHT_METERS, 300);
     assert.equal(MAX_MAP_SHADOW_DISTANCE_METERS, 1800);
+    assert.equal(getShadowFetchReachMeters(0), 100);
+    assert.equal(getShadowFetchReachMeters(-2), 100);
+    assert.equal(getShadowFetchReachMeters(Number.NaN), 100);
+    assert.equal(getShadowFetchReachMeters(1), 1800);
+    assert.ok(Math.abs(getShadowFetchReachMeters(20) - (300 / Math.tan(20 * Math.PI / 180))) < 1e-9);
+    assert.equal(getShadowFetchReachMeters(90), 100);
   });
 });

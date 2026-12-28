@@ -15,7 +15,7 @@ import {
 } from "@/lib/openfreemap-buildings";
 import { analyseAreaSunExposure, getAreaBounds, type AreaExposureSurface } from "@/lib/area-analysis";
 import type { ElevationGrid } from "@/lib/elevation";
-import { MAX_MAP_SHADOW_DISTANCE_METERS, parseOsmBuildingHeights } from "@/lib/building-heights";
+import { getShadowFetchReachMeters, MAX_MAP_SHADOW_DISTANCE_METERS, parseOsmBuildingHeights } from "@/lib/building-heights";
 import {
   EMPTY_FEATURES,
   formatClock,
@@ -510,10 +510,7 @@ export default function SolarisExperience() {
             const currentSolar = solarRef.current;
             const elevation = currentSolar?.elevation ?? -1;
             const azimuth = currentSolar?.azimuth ?? 180;
-            const elevationRadians = Math.max(0.1, elevation) * Math.PI / 180;
-            const shadowReach = elevation > 0
-              ? Math.min(MAX_MAP_SHADOW_DISTANCE_METERS, Math.max(100, 120 / Math.tan(elevationRadians)))
-              : 100;
+            const shadowReach = getShadowFetchReachMeters(elevation);
 
             const angularDifference = (a: number, b: number) => {
               const difference = Math.abs(a - b) % 360;
