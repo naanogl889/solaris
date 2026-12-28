@@ -3,10 +3,15 @@ import { describe, it } from "node:test";
 import {
   getOpenFreeMapBuildingMetrics,
   OPENFREEMAP_BUILDING_LAYER,
+  OPENFREEMAP_STYLE_URL,
   OPENFREEMAP_VECTOR_SOURCE_ID
 } from "../lib/openfreemap-buildings";
 
 describe("OpenFreeMap vector layer configuration", () => {
+  it("uses the official OpenFreeMap Positron style", () => {
+    assert.equal(OPENFREEMAP_STYLE_URL, "https://tiles.openfreemap.org/styles/positron");
+  });
+
   it("uses the same OpenMapTiles source as the Positron basemap", () => {
     assert.equal(OPENFREEMAP_VECTOR_SOURCE_ID, "openmaptiles");
     assert.equal(OPENFREEMAP_BUILDING_LAYER.source, "openmaptiles");
