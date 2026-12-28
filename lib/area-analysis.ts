@@ -1,4 +1,10 @@
-import { getSolarMetrics, isPointInBuildingShadow, isPointInsideBuildingFootprint, type BuildingFeature } from "@/lib/solar";
+import {
+  createLocalBuildingShadowIndex,
+  getSolarMetrics,
+  isLocalPointInBuildingFootprint,
+  isLocalPointInBuildingShadow,
+  type BuildingFeature
+} from "@/lib/solar";
 import { isSurfaceShadowedAtUtm, lonLatToUtm30, type ElevationGrid } from "@/lib/elevation";
 
 export type AreaExposureResult = {
@@ -48,14 +54,15 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
   if(maxX-minX>600||maxY-minY>600)return null;
   const spacing=Math.max(2,Math.sqrt(((maxX-minX)*(maxY-minY))/360));
-  const samples:Array<{lng:number;lat:number;x:number;y:number}>=[];
+  const buildingIndex=createLocalBuildingShadowIndex(buildings,originLng,originLat);
+  const samples:Array<{lng:number;lat:number;x:number;y:number;localX:number;localY:number}>=[];
   for(let y=minY+spacing/2;y<maxY;y+=spacing){
     for(let x=minX+spacing/2;x<maxX;x+=spacing){
       if(!inside(x,y,ring))continue;
       const lng=originLng+x/(111320*Math.cos(originLat*Math.PI/180)),lat=originLat+y/110574;
-      if(isPointInsideBuildingFootprint(lng,lat,buildings))continue;
+      if(isLocalPointInsideBuildingFootprint(x,y,buildingIndex))continue;
       const utm=surface?lonLatToUtm30(lng,lat):{x:0,y:0};
-      samples.push({lng,lat,x:utm.x,y:utm.y});
+      samples.push({lng,lat,x:utm.x,y:utm.y,localX:x,localY:y});
       if(samples.length>=450)break;
     }
     if(samples.length>=450)break;
@@ -64,7 +71,7 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   const centre=getSolarMetrics(dateTime,originLat,originLng);
   const shaded=(sample:typeof samples[number],metrics:ReturnType<typeof getSolarMetrics>)=>{
     const raster=surface?isSurfaceShadowedAtUtm(sample.x,sample.y,metrics.azimuth,metrics.elevation,surface.dtm,surface.dsm,400):null;
-    return raster===true||isPointInBuildingShadow(sample.lng,sample.lat,buildings,metrics,400);
+    return raster===true||isLocalPointInBuildingShadow(sample.localX,sample.localY,buildingIndex,metrics,400);
   };
   let sunlit=0;
   if(centre.elevation>0)for(const sample of samples)if(!shaded(sample,centre))sunlit++;
