@@ -211,7 +211,7 @@ describe("solar position and shadow geometry", () => {
     assert.ok(Math.abs((maxX - baseWidth) - expectedLength) < 1.5);
   });
 
-  it("does not invent ground shadows at night or when the sun is almost on the horizon", () => {
+  it("keeps night shadow-free but projects capped, long shadows while the Sun is just above the horizon", () => {
     const night = getSolarMetrics(
       dateTimeInMadrid("2026-12-21", "23:00"),
       SEVILLE.latitude,
@@ -219,6 +219,7 @@ describe("solar position and shadow geometry", () => {
     );
     assert.ok(night.elevation < 0);
     assert.equal(makeShadowCollection([sampleBuilding], night).features.length, 0);
+    assert.equal(makeShadowSweepCollection([sampleBuilding], night).features.length, 0);
 
     const lowSun: SolarMetrics = {
       elevation: 1,
@@ -228,7 +229,18 @@ describe("solar position and shadow geometry", () => {
       shadowBearing: 270,
       maximumElevation: 76
     };
-    assert.equal(makeShadowCollection([sampleBuilding], lowSun).features.length, 0);
+    const lowSunShadows = makeShadowCollection([sampleBuilding], lowSun);
+    const lowSunSweep = makeShadowSweepCollection([sampleBuilding], lowSun, 5000);
+    assert.equal(lowSunShadows.features.length, 1);
+    assert.ok(lowSunSweep.features.length > 0);
+
+    const ring = lowSunShadows.features[0].geometry.coordinates[0];
+    const latitude = 37.38805;
+    const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
+    const shadowLength = Math.max(...ring.map((point) => point[0])) -
+      Math.min(...sampleBuilding.geometry.coordinates[0].map((point) => point[0]));
+    assert.ok(shadowLength * metresPerDegreeLng > 600, "a 12 m building at 1° should cast a shadow over 600 m");
+    assert.ok(shadowLength * metresPerDegreeLng <= 5000, "near-horizon shadows must respect the 5 km safety limit");
   });
 
   it("places the Sun correctly on a true-north sky dome", () => {
