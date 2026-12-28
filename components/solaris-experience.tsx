@@ -36,7 +36,7 @@ function minutesFromClock(value: string): number {
 }
 
 function clockFromMinutes(value: number): string {
-  const clamped = Math.max(0, Math.min(1425, value));
+  const clamped = Math.max(0, Math.min(1435, value));
   const hours = Math.floor(clamped / 60);
   const minutes = clamped % 60;
   return String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0");
@@ -260,9 +260,9 @@ export default function SolarisExperience() {
     const interval = window.setInterval(() => {
       setTime((current) => {
         const next = minutesFromClock(current) + 15;
-        if (next > 1425) {
+        if (next > 1435) {
           setPlaying(false);
-          return "23:45";
+          return "23:55";
         }
         return clockFromMinutes(next);
       });
@@ -669,9 +669,18 @@ export default function SolarisExperience() {
   const setCurrentMoment = () => {
     const now = getMadridDateTime();
     setDate(now.date);
-    setTime(clockFromMinutes(Math.floor(minutesFromClock(now.time) / 15) * 15));
+    setTime(clockFromMinutes(Math.round(minutesFromClock(now.time) / 5) * 5));
     setPlaying(false);
   };
+
+  const setSolarMoment = (moment: Date | null) => {
+    if (!moment || !Number.isFinite(moment.getTime())) return;
+    setTime(formatClock(moment));
+    setPlaying(false);
+  };
+
+  const isSolarMomentSelected = (moment: Date | null) =>
+    Boolean(moment && formatClock(moment) === time);
 
   const updateDate = (value: string) => {
     if (value) {
@@ -681,7 +690,9 @@ export default function SolarisExperience() {
   };
 
   const sunrise = mounted ? formatClock(solar.sunrise) : "—";
+  const solarNoon = mounted ? formatClock(solar.solarNoon) : "—";
   const sunset = mounted ? formatClock(solar.sunset) : "—";
+  const sliderProgress = Math.max(0, Math.min(100, (sliderMinutes / 1435) * 100));
   const elevationText = mounted ? (solar.elevation > 0 ? solar.elevation.toFixed(1) + "°" : "Bajo horizonte") : "—";
   const azimuthText = mounted ? Math.round(solar.azimuth) + "°" : "—";
   const compassPoint = (bearing: number) => ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(bearing / 45) % 8];
@@ -766,15 +777,48 @@ export default function SolarisExperience() {
               aria-label="Cambiar hora solar"
               type="range"
               min="0"
-              max="1425"
-              step="15"
+              max="1435"
+              step="5"
               value={sliderMinutes}
+              style={{ "--slider-progress": `${sliderProgress}%` } as React.CSSProperties}
               onChange={(event) => {
                 setTime(clockFromMinutes(Number(event.target.value)));
                 setPlaying(false);
               }}
             />
-            <div className="slider-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:45</span></div>
+            <div className="slider-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:55</span></div>
+            <div className="solar-moments" role="group" aria-label="Saltar a los momentos solares clave">
+              <button
+                type="button"
+                className={isSolarMomentSelected(solar.sunrise) ? "solar-moment is-active" : "solar-moment"}
+                onClick={() => setSolarMoment(solar.sunrise)}
+                disabled={!solar.sunrise}
+                aria-pressed={isSolarMomentSelected(solar.sunrise)}
+                title={`Ir a la salida del sol: ${sunrise}`}
+              >
+                <span>SALIDA</span><strong>{sunrise}</strong>
+              </button>
+              <button
+                type="button"
+                className={isSolarMomentSelected(solar.solarNoon) ? "solar-moment is-active" : "solar-moment"}
+                onClick={() => setSolarMoment(solar.solarNoon)}
+                disabled={!solar.solarNoon}
+                aria-pressed={isSolarMomentSelected(solar.solarNoon)}
+                title={`Ir al mediodía solar: ${solarNoon}`}
+              >
+                <span>MEDIODÍA</span><strong>{solarNoon}</strong>
+              </button>
+              <button
+                type="button"
+                className={isSolarMomentSelected(solar.sunset) ? "solar-moment is-active" : "solar-moment"}
+                onClick={() => setSolarMoment(solar.sunset)}
+                disabled={!solar.sunset}
+                aria-pressed={isSolarMomentSelected(solar.sunset)}
+                title={`Ir a la puesta de sol: ${sunset}`}
+              >
+                <span>PUESTA</span><strong>{sunset}</strong>
+              </button>
+            </div>
             <div className="timeline-actions">
               <button type="button" className={playing ? "play-button is-playing" : "play-button"} onClick={() => setPlaying((value) => !value)}>
                 <span>{playing ? "Ⅱ" : "▶"}</span>
@@ -789,11 +833,28 @@ export default function SolarisExperience() {
               <div>
                 <span className="sun-card-kicker">POSICIÓN SOLAR</span>
                 <div className="sun-status">
-                  <span className={daylight ? "sun-status-dot" : "sun-status-dot is-night"} />
+                  <span className={solarPhase === "night" ? "sun-status-dot is-night" : solarPhase === "twilight" ? "sun-status-dot is-twilight" : "sun-status-dot"} />
                   {solarPhase === "night" ? "NOCHE · SIN SOL DIRECTO" : solarPhase === "twilight" ? "AMANECER / ATARDECER" : "DÍA · SOL SOBRE HORIZONTE"}
                 </div>
               </div>
-              <div className={solarPhase === "night" ? "sun-symbol is-night" : "sun-symbol"} aria-hidden="true">{solarPhase === "night" ? "☾" : solarPhase === "twilight" ? "◐" : "☼"}</div>
+              <div
+                className={`solar-intensity-ring is-${solarPhase}`}
+                role="img"
+                aria-label={`Intensidad solar directa teórica: ${lightPercent}%`}
+                title={`Intensidad solar directa teórica: ${lightPercent}%`}
+              >
+                <svg viewBox="0 0 42 42" aria-hidden="true">
+                  <circle cx="21" cy="21" r="15" className="solar-ring-track" />
+                  <circle
+                    cx="21"
+                    cy="21"
+                    r="15"
+                    className="solar-ring-value"
+                    style={{ strokeDasharray: `${94.25 * lightPercent / 100} 94.25` }}
+                  />
+                  <text x="21" y="24.5" className="solar-ring-label">{lightPercent}%</text>
+                </svg>
+              </div>
             </div>
             <div className="sun-stats">
               <div><span>ELEVACIÓN</span><strong>{elevationText}</strong></div>
