@@ -51,15 +51,15 @@ describe("OpenFreeMap vector layer configuration", () => {
     assert.doesNotMatch(filter, /9/);
   });
 
-  it("ramps extrusions from zero at zoom 15 to the source height at zoom 16", () => {
+  it("ramps extrusions from zero at zoom 14.5 to source height at zoom 15.5", () => {
     const height = JSON.stringify(OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-height"]);
     const base = JSON.stringify(OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-base"]);
 
     assert.match(height, /interpolate/);
-    assert.match(height, /15,0,16/);
+    assert.match(height, /14\.5,0,15\.5/);
     assert.match(height, /render_height/);
     assert.match(base, /interpolate/);
-    assert.match(base, /15,0,16/);
+    assert.match(base, /14\.5,0,15\.5/);
     assert.match(base, /render_min_height/);
   });
 
