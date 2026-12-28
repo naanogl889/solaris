@@ -152,6 +152,44 @@ Las mallas de 5 m contienen terreno y objetos elevados, pero no distinguen cada 
 
 Fuentes de los servicios: [MDT 5 m del IGN](https://api-coverages.idee.es/collections/EL.ElevationGridCoverage_25830_5_PB) · [Visualizadores PNOA-LiDAR](https://pnoa.ign.es/pnoa-lidar/visualizadores-y-servicios-web) · [especificaciones por cobertura](https://pnoa.ign.es/web/portal/pnoa-lidar/especificaciones-tecnicas) · [MDS 50 cm, tercera cobertura](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-superficies-mds50cm-tercera-cobertura).
 
+## Integración de la tercera cobertura NPC02 a 50 cm
+
+### Estado de los productos oficiales
+
+- La tercera cobertura PNOA-LiDAR (2022–2025) distribuye nube de puntos LAZ por bloques de 1 × 1 km, con densidad nominal de 5 puntos/m² o superior.
+- Andalucía dispone de clasificación NPC02 publicada. El nivel NPC02 incorpora edición básica de clases, pero no equivale a una clasificación perfecta ni a una observación sin incertidumbre.
+- Los MDT/MDS de 50 cm V1 publicados para Andalucía se generaron a partir de NPC01. No deben presentarse como un MDS derivado de NPC02.
+- Por este motivo, SOLARIS utiliza la nube LAZ NPC02 como fuente de verdad para construir las capas clasificadas. Los productos MDS50cm V1 pueden servir para inspección/contraste, no para fingir clasificación NPC02.
+
+Fuentes de producto: [catálogo CNIG — LiDAR 3.ª cobertura](https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=LIDA3) · [especificaciones técnicas PNOA-LiDAR](https://pnoa.ign.es/web/portal/pnoa-lidar/especificaciones-tecnicas) · [novedades del MDS50 cm](https://centrodedescargas.cnig.es/CentroDescargas/novedades?codSerie=MDS50).
+
+### Productos derivados que consume SOLARIS
+
+El procesador `scripts/lidar/process-pnoa-lidar.py` requiere PDAL y GDAL/COG y genera una cuadrícula común de 0,5 m para cada bloque NPC02:
+
+- **DTM:** puntos de suelo (clase 2), interpolados localmente para reducir huecos.
+- **DSM buildings:** edificios (clase 6) y estructuras/obstáculos fijos relevantes (por ejemplo, puentes, torres eléctricas, placas solares, aerogeneradores y antenas).
+- **DSM vegetation:** clases de vegetación 3–5, separadas de los edificios. Se informa como posible oclusión vegetal, no como muro opaco.
+- **Coverage mask:** celdas con retornos clasificados válidos. Un píxel sin retornos no se interpreta como cielo despejado.
+
+Cada COG se comprueba con `gdalinfo`: CRS EPSG:25830, resolución 0,5 m, dimensiones y extensión espacial alineadas. El manifiesto registra la cobertura NPC02, el tile, el fichero LAZ de origen, SHA-256, límites UTM, resolución y URLs de las cuatro capas. El código de servidor rechaza CRS, resolución, manifiestos o hosts de COG no autorizados.
+
+### Publicación y ejecución
+
+No se procesa LAZ en una petición de usuario ni se almacenan nubes originales en Vercel. El operador descarga bloques NPC02 desde el catálogo oficial CNIG, ejecuta el procesador, publica únicamente los COG derivados en almacenamiento/CDN HTTPS y configura `PNOA_LIDAR_MANIFEST_URL` (y, si procede, `PNOA_LIDAR_ALLOWED_HOSTS`) en Vercel.
+
+Las rutas `/api/lidar/analyse` y `/api/lidar/check-point` leen mediante rangos las ventanas de COG que intersectan el área consultada, montan un mosaico temporal de hasta 0,5 m y validan la continuidad de la máscara. El proceso tiene límites de tamaño y se limita inicialmente a EPSG:25830 y áreas pequeñas de España peninsular. Si no hay manifiesto o coverage para una zona, la interfaz utiliza el WCS existente de primera cobertura a 5 m y muestra la procedencia de ese fallback.
+
+La comprobación de punto utiliza NPC02 sólo si el rayo completo tiene datos. Si falta continuidad, responde que no hay cobertura suficiente en vez de adivinar que el punto está iluminado. En el análisis de áreas, cada comprobación incompleta cae al prisma de edificio OSM y queda reflejada en el porcentaje de rayos LiDAR completos.
+
+### Contraste con observaciones reales
+
+La tarjeta de punto incluye botones para registrar `Veo sol` o `Veo sombra`. El servidor calcula la predicción NPC02 para el mismo punto e instante, y el navegador conserva localmente las dos etiquetas, las coordenadas, la hora, la resolución y el origen de la predicción. Se puede exportar el conjunto como CSV.
+
+El script `scripts/lidar/validate-observations.py` calcula matriz de confusión, precisión, recall, especificidad, balanced accuracy y tasas de falso sol/falsa sombra, con desglose por fuente y resolución. Marca menos de 30 observaciones como muestra insuficiente para una primera revisión.
+
+**No existen observaciones de campo pre-cargadas ni datos LAZ/C​​OG de Sevilla incluidos en el repositorio.** La ruta, el procesador y la herramienta de scoring están implementados, pero la cobertura NPC02 sólo se activa después de publicar los COG reales y configurar el manifiesto. La exactitud del modelo tampoco se puede afirmar hasta recoger, como mínimo, una muestra real y revisar condiciones de cielo despejado, orientación, fecha de vuelo y oclusiones externas (árboles, toldos, vehículos, mobiliario).
+
 ## Control adicional de alturas y extensiones de sombra
 
 La conversión de alturas OSM reconoce unidades métricas, centímetros, milímetros, pies y pulgadas; rechaza valores compuestos o implausibles en vez de aceptar un prefijo numérico parcial. Para edificios sin altura ni plantas válidas, la estimación depende de la tipología: 3 m para pequeños anexos como garajes o cobertizos, 4 m para casas unifamiliares, 6 m para almacenes/edificios industriales y 5 m como valor genérico para el resto. Estas alturas se identifican como estimaciones. En edificios convencionales, una etiqueta `height` que supere 45 m o 8 m por planta frente a `building:levels` se considera una incoherencia extrema y se sustituye por la estimación por plantas; se preservan las tipologías verticales especiales (por ejemplo, torres y edificios religiosos). Las plantas se estiman a 3 m por nivel y sólo se aceptan números enteros. La altura de cubierta añadida se limita a 30 m y la altura combinada final a 300 m. Las sombras del mapa limitan la longitud horizontal a 1.800 m; la consulta de edificios se amplía con el mismo alcance máximo hacia el lado desde el que llega la luz. La comprobación de punto y el análisis de áreas evalúan si el rayo atraviesa el intervalo vertical entre la base elevada y la cubierta del edificio.
