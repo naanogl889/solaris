@@ -19,10 +19,22 @@ export type AreaExposureResult = {
   /** Ground cells with DTM/DSM values at the sample coordinate. */
   terrainSampleCount: number;
   terrainCoveragePercent: number;
-  /** Percentage of evaluated solar rays fully covered by valid DSM cells. */
+  /** Percentage of evaluated solar rays with complete DSM/coverage support. */
   terrainRayCoveragePercent: number;
+  /** Samples with a separate vegetation canopy that may attenuate direct sunlight. */
+  vegetationShadeNowPercent: number;
+  /** Resolution of the numeric surface used by the analysis. */
+  terrainResolutionMeters: number;
 };
-export type AreaExposureSurface = { dtm: ElevationGrid; dsm: ElevationGrid };
+export type AreaExposureSurface = {
+  dtm: ElevationGrid;
+  /** Solid buildings and engineered structures only. */
+  dsm: ElevationGrid;
+  /** Vegetation canopy is reported separately, not treated as a solid wall. */
+  dsmVegetation?: ElevationGrid;
+  /** Count/sampling mask distinguishing clear pixels from missing LiDAR coverage. */
+  coverage?: ElevationGrid;
+};
 
 function localPoint(point: number[], originLng: number, originLat: number) {
   return { x: (point[0] - originLng) * 111320 * Math.cos(originLat * Math.PI / 180), y: (point[1] - originLat) * 110574 };
@@ -98,7 +110,11 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   const xs=ring.map(p=>p.x),ys=ring.map(p=>p.y);
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
   if(maxX-minX>600||maxY-minY>600)return null;
-  const spacing=Math.max(2,Math.sqrt(((maxX-minX)*(maxY-minY))/360));
+  const nativeLidar = Boolean(surface && surface.dsm.cellsize <= 1);
+  const targetSamples = nativeLidar ? 900 : 360;
+  const minSpacing = nativeLidar ? 1 : 2;
+  const spacing=Math.max(minSpacing,Math.sqrt(((maxX-minX)*(maxY-minY))/targetSamples));
+  const maxSamples = nativeLidar ? 1000 : 450;
   const buildingIndex=createLocalBuildingShadowIndex(buildings,originLng,originLat);
   const samples:Array<{lng:number;lat:number;x:number;y:number;localX:number;localY:number;terrainAvailable:boolean}>=[];
   for(let y=minY+spacing/2;y<maxY;y+=spacing){
@@ -109,30 +125,50 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
       const utm=surface?lonLatToUtm30(lng,lat):{x:0,y:0};
       const terrainAvailable = Boolean(surface &&
         sampleElevation(surface.dtm, utm.x, utm.y) !== null &&
-        sampleElevation(surface.dsm, utm.x, utm.y) !== null);
+        sampleElevation(surface.dsm, utm.x, utm.y) !== null &&
+        (!surface.coverage || (sampleElevation(surface.coverage, utm.x, utm.y) ?? 0) > 0));
       samples.push({lng,lat,x:utm.x,y:utm.y,localX:x,localY:y,terrainAvailable});
-      if(samples.length>=450)break;
+      if(samples.length>=maxSamples)break;
     }
-    if(samples.length>=450)break;
+    if(samples.length>=maxSamples)break;
   }
   if(!samples.length)return null;
   const centre=getSolarMetrics(dateTime,originLat,originLng);
   let terrainRayEvaluations=0;
   let terrainRayCoveredEvaluations=0;
+  let vegetationRayEvaluations=0;
+  let vegetationRayCoveredEvaluations=0;
+  let vegetationShadeNow=0;
   const shaded=(sample:typeof samples[number],metrics:ReturnType<typeof getSolarMetrics>)=>{
-    const raster=surface?isSurfaceShadowedAtUtm(sample.x,sample.y,metrics.azimuth,metrics.elevation,surface.dtm,surface.dsm,400):null;
+    const raster=surface?isSurfaceShadowedAtUtm(
+      sample.x,sample.y,metrics.azimuth,metrics.elevation,surface.dtm,surface.dsm,400,surface.coverage
+    ):null;
     if(surface){
       terrainRayEvaluations++;
       if(raster!==null)terrainRayCoveredEvaluations++;
     }
-    // A complete LiDAR surface ray is the primary obstruction model. OSM is
-    // only a fallback where the raster contains NoData or ends before 400 m.
+    // A complete NPC02 building/structure ray is authoritative. Where its
+    // coverage is incomplete, use the OSM prism model for that sample.
     return raster !== null
       ? raster
       : isLocalPointInBuildingShadow(sample.localX,sample.localY,buildingIndex,metrics,400);
   };
+  const vegetationPotential=(sample:typeof samples[number],metrics:ReturnType<typeof getSolarMetrics>)=>{
+    if(!surface?.dsmVegetation)return false;
+    const raster=isSurfaceShadowedAtUtm(
+      sample.x,sample.y,metrics.azimuth,metrics.elevation,surface.dtm,surface.dsmVegetation,400,surface.coverage
+    );
+    vegetationRayEvaluations++;
+    if(raster!==null)vegetationRayCoveredEvaluations++;
+    return raster===true;
+  };
   let sunlit=0;
-  if(centre.elevation>0)for(const sample of samples)if(!shaded(sample,centre))sunlit++;
+  if(centre.elevation>0){
+    for(const sample of samples){
+      if(!shaded(sample,centre))sunlit++;
+      if(vegetationPotential(sample,centre))vegetationShadeNow++;
+    }
+  }
   const hours=new Array(samples.length).fill(0) as number[];
   if(centre.sunrise&&centre.sunset&&centre.sunset.getTime()>centre.sunrise.getTime()){
     const stepMs=30*60*1000;
@@ -160,6 +196,10 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
     terrainCoveragePercent:(terrainSampleCount/samples.length)*100,
     terrainRayCoveragePercent:terrainRayEvaluations>0
       ? (terrainRayCoveredEvaluations/terrainRayEvaluations)*100
-      : 0
+      : 0,
+    vegetationShadeNowPercent:vegetationRayEvaluations>0
+      ? (vegetationShadeNow/samples.length)*100
+      : 0,
+    terrainResolutionMeters:surface?.dsm.cellsize ?? 0
   };
 }
