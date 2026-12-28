@@ -145,7 +145,9 @@ export function isSurfaceShadowedAtUtm(
   const ground = sampleElevation(dtm, x, y);
   const localSurface = sampleElevation(dsm, x, y);
   if (ground === null || localSurface === null) return null;
-  if (localSurface - ground > 2.2) return true;
+  // Do not infer a ground shadow merely because the cell contains an object
+  // above the sample (for example a bridge deck). The ray must intersect the
+  // surface at a positive distance along its path towards the Sun.
 
   const azimuth = azimuthDegrees * Math.PI / 180;
   const east = Math.sin(azimuth);

@@ -791,7 +791,9 @@ export default function SolarisExperience() {
       buffer: "450"
     });
 
-    let analysisBuildings = buildings;
+    // Never mix this drawn area with a stale building set from a previous
+    // map location. A failed local request must fail closed, not guess.
+    let analysisBuildings: BuildingFeature[] = [];
     let usedLocalBuildings = false;
     let surface: AreaExposureSurface | null = null;
 

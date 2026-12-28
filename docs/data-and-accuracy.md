@@ -168,11 +168,18 @@ La interfaz permite activar dos capas oficiales de contexto y el análisis numé
 
 Los WCS numéricos se consultan sólo cuando el usuario dibuja una zona, se limitan a áreas pequeñas, se cachean durante un día y tienen una alternativa automática basada en edificios OSM si fallan. En el mismo gesto se solicita una ventana local de edificios de 450 m alrededor del perímetro, en paralelo al terreno, para incluir posibles obstáculos que no aparecen en el encuadre del mapa. Actualmente se ofrecen para la España peninsular en UTM 30N. La malla numérica es de 5 m; no equivale a una simulación de 0,5 m ni a una nube de puntos completa.
 
-El análisis de zona toma hasta 450 muestras de suelo dentro del polígono, excluye puntos dentro de huellas OSM conocidas, calcula la visibilidad solar en el instante seleccionado y recorre el día en pasos de 30 minutos para estimar horas medias de sol y la fracción de muestras con al menos cuatro horas de sol. El rayo de oclusión se limita a 400 m para que el resultado no suponga edificios fuera del entorno consultado. Combina la superficie MDS/MDT si está disponible con el ray casting de edificios OSM.
+El análisis de zona toma hasta 450 muestras de suelo dentro del polígono, excluye puntos dentro de huellas OSM conocidas, calcula la visibilidad solar en el instante seleccionado y recorre el día en pasos de 30 minutos para estimar horas medias de sol y la fracción de muestras con al menos cuatro horas de sol. El rayo de oclusión del análisis de áreas se limita a 400 m; el mapa general limita la longitud geométrica de las sombras a 1,8 km para evitar extensiones urbanas desproporcionadas a muy baja elevación. Combina la superficie MDS/MDT si está disponible con el ray casting de edificios OSM.
 
 Los porcentajes representan puntos de muestreo, no un levantamiento exacto de superficie útil. La malla de 5 m no describe con detalle toldos, árboles pequeños, fachadas ni mobiliario. Los resultados siguen siendo **estimaciones orientativas**.
 
 Fuentes oficiales:
 
 [MDT 5 m del IGN](https://api-coverages.idee.es/collections/EL.ElevationGridCoverage_25830_5_PB) · [servicios web PNOA-LiDAR](https://pnoa.ign.es/pnoa-lidar/visualizadores-y-servicios-web) · [especificaciones oficiales](https://pnoa.ign.es/web/portal/pnoa-lidar/especificaciones-tecnicas) · [MDS 50 cm, tercera cobertura](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-superficies-mds50cm-tercera-cobertura).
+
+
+## Control adicional de alturas y extensiones de sombra
+
+La conversión de alturas OSM reconoce unidades métricas, pies y pulgadas; rechaza valores compuestos o implausibles en vez de aceptar un prefijo numérico parcial. Para edificios sin una altura válida se usa una estimación genérica coherente de 5 m, que se identifica como tal. Las plantas se estiman a 3 m por nivel y sólo se aceptan números enteros. Las sombras del mapa limitan la altura de los prismas a 120 m y la longitud horizontal a 1.800 m; las consultas de edificios se amplían hacia el lado solar hasta ese alcance. No es un límite físico universal: es una decisión conservadora para el uso urbano del mapa. La comprobación de punto y el análisis de áreas evalúan si el rayo atraviesa el intervalo vertical entre `min_height` y la cubierta del edificio.
+
+Las piezas geométricas de un mismo barrido se componen con opacidad de capa, no acumulando opacidad por cada pieza solapada. Esto evita que un mismo terreno se oscurezca repetidamente cuando dos cuadriláteros del mismo edificio coinciden.
 
