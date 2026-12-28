@@ -646,6 +646,7 @@ export function makeShadowSweepCollection(
         type: "Feature",
         properties: {
           height: buildingHeight,
+          minHeight,
           heightSource: building.properties.heightSource,
           name: building.properties.name
         },
