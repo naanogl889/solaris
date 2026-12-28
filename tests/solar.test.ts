@@ -351,6 +351,30 @@ describe("solar position and shadow geometry", () => {
     assert.equal(isPointInBuildingShadow(-5.99240, 37.38805, [sampleBuilding], lowSun), true);
   });
 
+  it("normalizes every swept shadow component to a valid GeoJSON exterior-ring winding", () => {
+    const metrics: SolarMetrics = {
+      elevation: 45,
+      azimuth: 270,
+      sunrise: null,
+      sunset: null,
+      shadowBearing: 90,
+      maximumElevation: 76
+    };
+    const swept = makeShadowSweepCollection([sampleBuilding], metrics);
+
+    assert.ok(swept.features.length >= 4, "a building should produce footprint, shifted cap and swept edges");
+    for (const feature of swept.features) {
+      const ring = feature.geometry.coordinates[0];
+      assert.deepEqual(ring[0], ring[ring.length - 1], "every polygon ring must be closed");
+      let twiceArea = 0;
+      for (let i = 0; i < ring.length - 1; i++) {
+        const next = i + 1;
+        twiceArea += ring[i][0] * ring[next][1] - ring[next][0] * ring[i][1];
+      }
+      assert.ok(twiceArea >= -1e-14, "every non-degenerate exterior ring must be counter-clockwise");
+    }
+  });
+
   it("keeps concave courtyards open in the swept shadow mask", () => {
     const originLng = -5.9920;
     const originLat = 37.3880;
