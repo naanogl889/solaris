@@ -1236,7 +1236,7 @@ export default function SolarisExperience() {
                 </div>
                 <div className="area-source-note">Consulta: {date} · {time} (Europe/Madrid)</div>
                 <div className="area-source-note">{areaSourceLabel}</div>
-                <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. LiDAR válido en {Math.round(areaReport.terrainCoveragePercent)}% de las muestras. El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
+                <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. Celdas LiDAR disponibles en {Math.round(areaReport.terrainCoveragePercent)}% de los puntos; rayos solares completos en {Math.round(areaReport.terrainRayCoveragePercent)}% de las comprobaciones. El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
                 <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
               </div>
             )}
@@ -1270,7 +1270,7 @@ export default function SolarisExperience() {
 
           <div className="panel-disclaimer">
             <span className="info-symbol">i</span>
-            <p>Estimación con huellas OSM y alturas de calidad mixta. Aún no incluye LiDAR, árboles, toldos ni fachadas detalladas; no garantiza el sol de una mesa concreta.</p>
+            <p>El mapa general estima sombras con huellas OSM y alturas de calidad mixta. El análisis de zonas puede incorporar MDT/MDS PNOA-LiDAR de 5 m cuando hay cobertura y rayos completos; no modela con detalle copas permeables, toldos, pérgolas ni fachadas. No garantiza el sol de una mesa concreta.</p>
           </div>
           </div>
         </aside>
