@@ -1,3 +1,47 @@
+export const OPENFREEMAP_VECTOR_SOURCE_ID = "openmaptiles";
+
+export const OPENFREEMAP_BUILDING_LAYER = {
+  id: "solaris-buildings-3d-live",
+  type: "fill-extrusion",
+  source: OPENFREEMAP_VECTOR_SOURCE_ID,
+  "source-layer": "building",
+  minzoom: 15,
+  filter: [
+    "all",
+    ["!=", ["get", "hide_3d"], true],
+    ["has", "render_height"],
+    ["has", "render_min_height"],
+    [">=", ["to-number", ["get", "render_height"]], 2],
+    ["<=", ["to-number", ["get", "render_height"]], 300],
+    [">=", ["to-number", ["get", "render_min_height"]], 0],
+    ["<", ["to-number", ["get", "render_min_height"]], ["to-number", ["get", "render_height"]]]
+  ],
+  paint: {
+    "fill-extrusion-color": ["coalesce", ["get", "colour"], "#d7d4cb"],
+    "fill-extrusion-height": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      15,
+      0,
+      16,
+      ["to-number", ["get", "render_height"]]
+    ],
+    "fill-extrusion-base": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      15,
+      0,
+      16,
+      ["to-number", ["get", "render_min_height"]]
+    ],
+    "fill-extrusion-opacity": 0.94,
+    "fill-extrusion-vertical-gradient": true,
+    "fill-extrusion-ambient-occlusion-wall-intensity": 0.24
+  }
+};
+
 export type OpenFreeMapBuildingMetrics = {
   height: number;
   minHeight: number;
