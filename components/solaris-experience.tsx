@@ -773,8 +773,10 @@ export default function SolarisExperience() {
               <span>Europe / Madrid</span>
             </div>
             <input
+              id="solar-time"
               className="time-slider"
               aria-label="Cambiar hora solar"
+              aria-valuetext={`${time}, hora local`}
               type="range"
               min="0"
               max="1435"
