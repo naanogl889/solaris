@@ -29,7 +29,7 @@ const METERS_PER_LEVEL = 3;
  */
 export function parseOsmHeightMeters(value: unknown, minimumMeters = 0.5): number | null {
   if (typeof value === "number") {
-    return Number.isFinite(value) && value >= 0.5 && value <= MAX_BUILDING_HEIGHT_METERS
+    return Number.isFinite(value) && value >= minimumMeters && value <= MAX_BUILDING_HEIGHT_METERS
       ? value
       : null;
   }
@@ -53,7 +53,7 @@ export function parseOsmHeightMeters(value: unknown, minimumMeters = 0.5): numbe
       : null;
   }
 
-  const match = normalized.match(/^([+-]?\d+(?:\.\d+)?)\s*(m|meter|meters|metre|metres|ft|foot|feet|in|inch|inches)?$/);
+  const match = normalized.match(/^([+-]?\d+(?:\.\d+)?)\s*(m|meter|meters|metre|metres|cm|centimeter|centimeters|centimetre|centimetres|mm|millimeter|millimeters|millimetre|millimetres|ft|foot|feet|in|inch|inches)?$/);
   if (!match) return null;
 
   const magnitude = Number(match[1]);
@@ -62,7 +62,11 @@ export function parseOsmHeightMeters(value: unknown, minimumMeters = 0.5): numbe
     ? magnitude * 0.3048
     : unit === "in" || unit === "inch" || unit === "inches"
       ? magnitude * 0.0254
-      : magnitude;
+      : unit === "cm" || unit.startsWith("centimeter") || unit.startsWith("centimetre")
+        ? magnitude * 0.01
+        : unit === "mm" || unit.startsWith("millimeter") || unit.startsWith("millimetre")
+          ? magnitude * 0.001
+          : magnitude;
 
   return Number.isFinite(meters) && meters >= minimumMeters && meters <= MAX_BUILDING_HEIGHT_METERS
     ? meters

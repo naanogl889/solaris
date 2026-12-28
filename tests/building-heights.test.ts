@@ -22,6 +22,8 @@ describe("OSM building height parsing", () => {
     assert.ok(Math.abs((parseOsmHeightMeters("12'6\"") ?? 0) - 3.81) < 1e-9);
     assert.ok(Math.abs((parseOsmHeightMeters("12' 6\"") ?? 0) - 3.81) < 1e-9);
     assert.ok(Math.abs((parseOsmHeightMeters("12'") ?? 0) - 3.6576) < 1e-9);
+    assert.equal(parseOsmHeightMeters("20 cm"), 0.2);
+    assert.equal(parseOsmHeightMeters("250 mm"), 0.25);
   });
 
   it("rejects malformed, compound and implausible values instead of parsing a numeric prefix", () => {
