@@ -100,6 +100,25 @@ describe("solar position and shadow geometry", () => {
     assert.ok(Math.min(solarNoon.shadowBearing, 360 - solarNoon.shadowBearing) < 15, "near solar noon, shadows should point approximately north");
   });
 
+  it("matches expected solar-noon elevations at the summer solstice, equinox and winter solstice", () => {
+    const cases = [
+      { date: "2026-06-21", expectedElevation: 76.05 },
+      { date: "2026-03-20", expectedElevation: 52.61 },
+      { date: "2026-12-21", expectedElevation: 29.17 }
+    ];
+    for (const testCase of cases) {
+      const noon = getSolarMetrics(
+        dateTimeInMadrid(testCase.date, "12:00"),
+        SEVILLE.latitude,
+        SEVILLE.longitude
+      );
+      assert.ok(noon.solarNoon);
+      const maximum = getSolarMetrics(noon.solarNoon, SEVILLE.latitude, SEVILLE.longitude);
+      assert.ok(Math.abs(maximum.elevation - testCase.expectedElevation) < 0.5);
+      assert.ok(Math.abs(maximum.azimuth - 180) < 1.5, "the Sun should transit due south at true solar noon in Seville");
+    }
+  });
+
   it("returns Madrid civil-day sunrise and sunset in both winter and summer", () => {
     const winter = getSolarMetrics(
       dateTimeInMadrid("2026-12-21", "12:00"),

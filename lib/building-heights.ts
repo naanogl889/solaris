@@ -27,7 +27,7 @@ const METERS_PER_LEVEL = 3;
  * Parses the OSM height convention (metres by default; ft/feet/inch suffixes
  * are supported). Invalid, compound and implausible values return null.
  */
-export function parseOsmHeightMeters(value: unknown): number | null {
+export function parseOsmHeightMeters(value: unknown, minimumMeters = 0.5): number | null {
   if (typeof value === "number") {
     return Number.isFinite(value) && value >= 0.5 && value <= MAX_BUILDING_HEIGHT_METERS
       ? value
@@ -48,7 +48,7 @@ export function parseOsmHeightMeters(value: unknown): number | null {
     const feet = Number(feetInches[1]);
     const inches = feetInches[2] ? Number(feetInches[2]) : 0;
     const meters = feet * 0.3048 + inches * 0.0254;
-    return Number.isFinite(meters) && meters >= 0.5 && meters <= MAX_BUILDING_HEIGHT_METERS
+    return Number.isFinite(meters) && meters >= minimumMeters && meters <= MAX_BUILDING_HEIGHT_METERS
       ? meters
       : null;
   }
@@ -64,7 +64,7 @@ export function parseOsmHeightMeters(value: unknown): number | null {
       ? magnitude * 0.0254
       : magnitude;
 
-  return Number.isFinite(meters) && meters >= 0.5 && meters <= MAX_BUILDING_HEIGHT_METERS
+  return Number.isFinite(meters) && meters >= minimumMeters && meters <= MAX_BUILDING_HEIGHT_METERS
     ? meters
     : null;
 }
@@ -103,7 +103,7 @@ export function parseOsmBuildingHeights(tags: Record<string, unknown>): Building
     heightSource = "default";
   }
 
-  const explicitMinHeight = parseOsmHeightMeters(tags.min_height);
+  const explicitMinHeight = parseOsmHeightMeters(tags.min_height, 0);
   const buildingMinLevel = parseIntegerLevel(tags["building:min_level"], 100);
   const minHeight = Math.min(
     height - 0.1,

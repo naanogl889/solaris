@@ -54,6 +54,12 @@ describe("OSM building height parsing", () => {
     });
   });
 
+  it("preserves sub-half-metre min_height values rather than treating raised structures as ground-level", () => {
+    const parsed = parseOsmBuildingHeights({ height: "8 m", min_height: "20 cm" });
+    assert.ok(Math.abs(parsed.minHeight - 0.2) < 1e-10);
+    assert.equal(parseOsmHeightMeters("0"), null, "ordinary building height keeps its 0.5 m validity floor");
+  });
+
   it("models elevated structures with a base height", () => {
     assert.deepEqual(parseOsmBuildingHeights({ height: "12 m", min_height: "3 m" }), {
       height: 12, minHeight: 3, heightSource: "tag"
