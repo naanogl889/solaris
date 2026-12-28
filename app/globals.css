@@ -547,3 +547,7 @@ h1 em { font-style: normal; color: #9b774b; }
 @media (prefers-reduced-motion: reduce) {
   .map-daylight, .map-lighting { transition: none; }
 }
+
+.sun-symbol.is-night {
+  color: #b6c8df;
+}
