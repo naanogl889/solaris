@@ -293,7 +293,7 @@ describe("solar position and shadow geometry", () => {
       maximumElevation: 76
     };
     const lowSunShadows = makeShadowCollection([sampleBuilding], lowSun);
-    const lowSunSweep = makeShadowSweepCollection([sampleBuilding], lowSun, 5000);
+    const lowSunSweep = makeShadowSweepCollection([sampleBuilding], lowSun);
     assert.equal(lowSunShadows.features.length, 1);
     assert.ok(lowSunSweep.features.length > 0);
 
@@ -309,7 +309,7 @@ describe("solar position and shadow geometry", () => {
       ? buildingMinX - shadowMinX
       : shadowMaxX - buildingMaxX;
     assert.ok(projectedDistance * metresPerDegreeLng > 600, "a 12 m building at 1° should cast a shadow over 600 m");
-    assert.ok(projectedDistance * metresPerDegreeLng <= 5000, "near-horizon shadows must respect the 5 km safety limit");
+    assert.ok(projectedDistance * metresPerDegreeLng <= 1800, "near-horizon shadows must respect the 1.8 km map safety limit");
   });
 
   it("places the Sun correctly on a true-north sky dome", () => {

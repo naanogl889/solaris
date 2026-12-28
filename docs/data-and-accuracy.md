@@ -135,51 +135,25 @@ La pantalla de créditos de SOLARIS debe identificar la fuente, fecha/versión y
 
 ## Integración disponible en SOLARIS
 
-La interfaz permite activar dos capas oficiales de contexto y el análisis numérico de área solicita mallas directamente a servicios públicos del IGN/CNIG:
+SOLARIS diferencia dos productos que no deben confundirse:
 
-- **MDT numérico:** colección nacional de MDT LiDAR de primera cobertura, 5 m, EPSG:25830.
-- **MDS numérico:** cobertura de superficie LiDAR de primera cobertura, 5 m. Incluye terreno y obstáculos; no separa con fiabilidad cada clase de objeto en el cálculo de sombras.
-- **Mapa LiDAR visual:** WMTS nacional de primera cobertura, composición de sombreado, edificios, vegetación e hidrografía. Es una capa de contexto visual, no se usa como altura numérica.
-- **Terreno visual:** WMTS MDT del IGN.
-- **Tercera cobertura:** en Andalucía hay nube NPC02 publicada y MDS50 cm V1 publicado en diciembre de 2026. La V1 es provisional y procede de NPC01; la disponibilidad por hojas debe consultarse en el catálogo antes de usarla. La aplicación todavía no procesa esos COG de 0,5 m de manera directa.
+1. **Sombras del mapa general:** geometría OSM con alturas explícitas, alturas inferidas por plantas o una altura genérica de 5 m. Los pies y pulgadas se convierten a metros; las alturas compuestas/implausibles se rechazan. Se reconocen `min_height` y `building:min_level`. El mapa admite alturas de edificios validadas hasta 300 m y limita las sombras a 1.800 m. Las piezas solapadas se componen una sola vez por capa para que la opacidad no se acumule.
+2. **Análisis de una zona dibujada:** consulta el MDT y el MDS numéricos de la primera cobertura PNOA-LiDAR a 5 m cuando el WCS está disponible. Descarga además edificios OSM de un entorno de 450 m alrededor del perímetro y los procesa en un índice métrico reutilizable. El ray casting de edificios se limita a 400 m. Si falla el WCS, se utiliza el análisis OSM sin terreno; si falla la descarga de edificios locales, el cálculo se detiene en vez de mezclar edificios antiguos de otra ubicación.
 
-Los WCS numéricos se consultan sólo cuando el usuario dibuja una zona, se limitan a un área pequeña, se cachean un día y tienen una alternativa automática basada en edificios OSM si fallan. Actualmente se ofrecen para la España peninsular en el huso UTM 30N. La salida numérica es una malla de 5 m: aporta terreno y obstáculos ausentes del OSM, pero no equivale a una simulación LiDAR de 0,5 m ni a una nube de puntos completa.
+Las capas visuales MDT y LiDAR se sirven mediante WMTS del IGN/CNIG. No se utilizan como alturas numéricas del modelo de edificios.
 
-El análisis de zona:
-- toma hasta 450 muestras de suelo dentro del polígono dibujado;
-- excluye los puntos que caen dentro de huellas OSM conocidas;
-- comprueba la visibilidad solar en el instante seleccionado;
-- recorre el intervalo entre salida y puesta de sol en pasos de 30 minutos para estimar la media diaria y la fracción de muestras que acumulan al menos cuatro horas de sol;
-- combina la superficie MDS/MDT, si está disponible, con el ray casting de edificios OSM.
+La tercera cobertura del PNOA (2022–2025) tiene datos NPC02 publicados para Andalucía y un MDS50 cm V1 provisional basado en NPC01. Los COG de 0,5 m no se descargan ni procesan aún en SOLARIS. Para incorporarlos habrá que descargarlos por hojas, registrar CRS/fecha/clasificación, generar superficies derivadas y validar las sombras frente a escenas reales.
 
-Los porcentajes se calculan sobre puntos de muestreo y no son un levantamiento exacto del área útil. La malla de 5 m tampoco describe con detalle toldos, fachadas, árboles pequeños o mobiliario. El resultado debe seguir etiquetado como **estimación orientativa**.
+El análisis de zonas toma hasta 450 muestras, excluye puntos dentro de huellas OSM conocidas, calcula la visibilidad en el instante seleccionado y recorre el intervalo salida–puesta en pasos de 30 minutos. Informa del porcentaje de puntos con sol ahora, horas medias por punto y fracción de muestras que alcanzan al menos cuatro horas de sol. Rechaza perímetros que se cruzan entre sí, demasiado pequeños, grandes o alargados.
+
+Las mallas de 5 m contienen terreno y objetos elevados, pero no distinguen cada objeto ni su permeabilidad. Los valores publicados son proporciones de puntos muestreados, no superficie certificada. Los resultados siguen siendo **estimaciones orientativas**.
+
+**Limitaciones de cobertura:** las consultas de edificios consumen vías OSM `way` etiquetadas como edificio; no se reconstruyen todavía todas las relaciones multipolígono, huecos, partes de edificio ni fachadas. El mapa general supone paredes verticales sobre terreno localmente plano; el terreno LiDAR sólo entra en el análisis de áreas. Los árboles, toldos, pérgolas y mobiliario no tienen todavía un modelo separado y fiable.
 
 Fuentes de los servicios: [MDT 5 m del IGN](https://api-coverages.idee.es/collections/EL.ElevationGridCoverage_25830_5_PB) · [Visualizadores PNOA-LiDAR](https://pnoa.ign.es/pnoa-lidar/visualizadores-y-servicios-web) · [especificaciones por cobertura](https://pnoa.ign.es/web/portal/pnoa-lidar/especificaciones-tecnicas) · [MDS 50 cm, tercera cobertura](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-superficies-mds50cm-tercera-cobertura).
 
-## Integración disponible en SOLARIS
-
-La interfaz permite activar dos capas oficiales de contexto y el análisis numérico de área solicita mallas a servicios públicos del IGN/CNIG:
-
-- **MDT numérico:** MDT LiDAR de primera cobertura, 5 m, EPSG:25830.
-- **MDS numérico:** superficie LiDAR de primera cobertura, 5 m. Incluye terreno y obstáculos, pero no identifica de forma fiable cada tipo de objeto.
-- **Mapa LiDAR visual:** WMTS de primera cobertura, composición de sombreado, edificios, vegetación e hidrografía. Es una capa visual, no la altura numérica que utiliza el cálculo.
-- **Terreno visual:** WMTS MDT del IGN.
-- **Tercera cobertura:** Andalucía tiene la nube NPC02 publicada y el catálogo ya recoge MDS50 cm V1. La V1 es provisional y deriva de NPC01; los COG de 0,5 m deben descargarse, versionarse y reprocesarse antes de utilizarlos en el motor de sombras. SOLARIS todavía no los consume directamente.
-
-Los WCS numéricos se consultan sólo cuando el usuario dibuja una zona, se limitan a áreas pequeñas, se cachean durante un día y tienen una alternativa automática basada en edificios OSM si fallan. En el mismo gesto se solicita una ventana local de edificios de 450 m alrededor del perímetro, en paralelo al terreno, para incluir posibles obstáculos que no aparecen en el encuadre del mapa. Actualmente se ofrecen para la España peninsular en UTM 30N. La malla numérica es de 5 m; no equivale a una simulación de 0,5 m ni a una nube de puntos completa.
-
-El análisis de zona toma hasta 450 muestras de suelo dentro del polígono, excluye puntos dentro de huellas OSM conocidas, calcula la visibilidad solar en el instante seleccionado y recorre el día en pasos de 30 minutos para estimar horas medias de sol y la fracción de muestras con al menos cuatro horas de sol. El rayo de oclusión del análisis de áreas se limita a 400 m; el mapa general limita la longitud geométrica de las sombras a 1,8 km para evitar extensiones urbanas desproporcionadas a muy baja elevación. Combina la superficie MDS/MDT si está disponible con el ray casting de edificios OSM.
-
-Los porcentajes representan puntos de muestreo, no un levantamiento exacto de superficie útil. La malla de 5 m no describe con detalle toldos, árboles pequeños, fachadas ni mobiliario. Los resultados siguen siendo **estimaciones orientativas**.
-
-Fuentes oficiales:
-
-[MDT 5 m del IGN](https://api-coverages.idee.es/collections/EL.ElevationGridCoverage_25830_5_PB) · [servicios web PNOA-LiDAR](https://pnoa.ign.es/pnoa-lidar/visualizadores-y-servicios-web) · [especificaciones oficiales](https://pnoa.ign.es/web/portal/pnoa-lidar/especificaciones-tecnicas) · [MDS 50 cm, tercera cobertura](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-superficies-mds50cm-tercera-cobertura).
-
-
 ## Control adicional de alturas y extensiones de sombra
 
-La conversión de alturas OSM reconoce unidades métricas, pies y pulgadas; rechaza valores compuestos o implausibles en vez de aceptar un prefijo numérico parcial. Para edificios sin una altura válida se usa una estimación genérica coherente de 5 m, que se identifica como tal. Las plantas se estiman a 3 m por nivel y sólo se aceptan números enteros. Las sombras del mapa admiten alturas de edificios validadas hasta 300 m y limitan la longitud horizontal a 1.800 m; las consultas de edificios se amplían hacia el lado solar hasta ese alcance. No es un límite físico universal: es una decisión conservadora para el uso urbano del mapa. La comprobación de punto y el análisis de áreas evalúan si el rayo atraviesa el intervalo vertical entre `min_height` y la cubierta del edificio.
+La conversión de alturas OSM reconoce unidades métricas, centímetros, milímetros, pies y pulgadas; rechaza valores compuestos o implausibles en vez de aceptar un prefijo numérico parcial. Para edificios sin una altura válida se usa una estimación genérica coherente de 5 m, que se identifica como tal. Las plantas se estiman a 3 m por nivel y sólo se aceptan números enteros. Las sombras del mapa admiten alturas validadas hasta 300 m y limitan la longitud horizontal a 1.800 m; la consulta de edificios se amplía con el mismo alcance máximo hacia el lado desde el que llega la luz. La comprobación de punto y el análisis de áreas evalúan si el rayo atraviesa el intervalo vertical entre la base elevada y la cubierta del edificio.
 
 Las piezas geométricas de un mismo barrido se componen con opacidad de capa, no acumulando opacidad por cada pieza solapada. Esto evita que un mismo terreno se oscurezca repetidamente cuando dos cuadriláteros del mismo edificio coinciden.
-

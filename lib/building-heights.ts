@@ -24,8 +24,8 @@ export function getShadowFetchReachMeters(solarElevationDegrees: number): number
 const METERS_PER_LEVEL = 3;
 
 /**
- * Parses the OSM height convention (metres by default; ft/feet/inch suffixes
- * are supported). Invalid, compound and implausible values return null.
+ * Parses OSM height units (metres by default, plus cm/mm, feet and inches).
+ * Invalid, compound and implausible values return null.
  */
 export function parseOsmHeightMeters(value: unknown, minimumMeters = 0.5): number | null {
   if (typeof value === "number") {
