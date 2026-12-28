@@ -206,6 +206,7 @@ export default function SolarisExperience() {
   const [areaStatus, setAreaStatus] = useState("");
   const [areaSourceLabel, setAreaSourceLabel] = useState("");
   const [analysingArea, setAnalysingArea] = useState(false);
+  const areaAnalysisRevisionRef = useRef(0);
   const [terrainOverlay, setTerrainOverlay] = useState(false);
   const [lidarOverlay, setLidarOverlay] = useState(false);
   const terrainOverlayRef = useRef(false);
@@ -257,6 +258,15 @@ export default function SolarisExperience() {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    areaAnalysisRevisionRef.current += 1;
+    if (areaVertices.length >= 3) {
+      setAreaReport(null);
+      setAreaSourceLabel("");
+      setAreaStatus("Has cambiado la fecha o la hora. Vuelve a analizar esta zona para actualizar la estimación.");
+    }
+  }, [date, time]);
 
   useEffect(() => {
     if (!playing) return;
@@ -767,6 +777,7 @@ export default function SolarisExperience() {
   }, [terrainOverlay, lidarOverlay]);
 
   const startAreaDrawing = () => {
+    areaAnalysisRevisionRef.current += 1;
     setSelectedPoint(null);
     setAreaVertices([]);
     setAreaReport(null);
@@ -776,6 +787,7 @@ export default function SolarisExperience() {
   };
 
   const cancelAreaDrawing = () => {
+    areaAnalysisRevisionRef.current += 1;
     setDrawingArea(false);
     setAreaVertices([]);
     setAreaReport(null);
@@ -784,6 +796,7 @@ export default function SolarisExperience() {
 
   const runAreaAnalysis = async () => {
     if (areaVertices.length < 3 || analysingArea) return;
+    const analysisRevision = ++areaAnalysisRevisionRef.current;
     const bounds = getAreaBounds(areaVertices);
     if (!bounds) return;
 
@@ -834,6 +847,11 @@ export default function SolarisExperience() {
       analysisBuildings = buildingResult.value.features;
       usedLocalBuildings = true;
     }
+    if (analysisRevision !== areaAnalysisRevisionRef.current) {
+      setAnalysingArea(false);
+      return;
+    }
+
     if (elevationResult.status === "fulfilled") {
       const payload = elevationResult.value;
       if (payload.dtm && payload.dsm) surface = { dtm: payload.dtm, dsm: payload.dsm };
@@ -905,6 +923,12 @@ export default function SolarisExperience() {
         setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
         return;
       }
+      areaAnalysisRevisionRef.current += 1;
+      setDrawingArea(false);
+      setAreaVertices([]);
+      setAreaReport(null);
+      setAreaStatus("");
+      setAreaSourceLabel("");
       mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
       setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
       setSelectedLocation({ lat, lng });
@@ -919,6 +943,12 @@ export default function SolarisExperience() {
   };
 
   const returnToSeville = () => {
+    areaAnalysisRevisionRef.current += 1;
+    setDrawingArea(false);
+    setAreaVertices([]);
+    setAreaReport(null);
+    setAreaStatus("");
+    setAreaSourceLabel("");
     mapRef.current?.flyTo({ center: [SEVILLE.lng, SEVILLE.lat], zoom: 16.2, pitch: 48, bearing: 0, duration: 1200 });
     setPlaceName("Sevilla, España");
     setSelectedLocation(SEVILLE);
@@ -1185,8 +1215,8 @@ export default function SolarisExperience() {
               <div><strong>ANALIZAR UNA ZONA</strong><small>¿Cuánto sol recibe este espacio?</small></div>
             </div>
             <p>Dibuja el perímetro de una terraza, patio o plaza. Mediremos qué proporción de los puntos de suelo recibe sol ahora y cuántas horas acumula durante el día.</p>
-            <button type="button" className="area-draw-button" onClick={startAreaDrawing} disabled={loadingBuildings || analysingArea}>
-              <span aria-hidden="true">⌖</span> {areaReport ? "Dibujar otra zona" : "Dibujar zona en el mapa"}
+            <button type="button" className="area-draw-button" onClick={areaVertices.length >= 3 && !areaReport ? runAreaAnalysis : startAreaDrawing} disabled={loadingBuildings || analysingArea}>
+              <span aria-hidden="true">⌖</span> {areaReport ? "Dibujar otra zona" : areaVertices.length >= 3 ? "Recalcular esta zona" : "Dibujar zona en el mapa"}
             </button>
             {areaStatus && <p className="area-status" role="status">{areaStatus}</p>}
             {analysingArea && <p className="area-status is-loading" role="status">Analizando edificios, terreno y posición solar…</p>}
@@ -1202,6 +1232,7 @@ export default function SolarisExperience() {
                   <div><span>ÁREA DIBUJADA</span><strong>{Math.round(areaReport.areaM2).toLocaleString("es-ES")} m²</strong></div>
                   <div><span>PUNTOS ANALIZADOS</span><strong>{areaReport.groundSampleCount}</strong></div>
                 </div>
+                <div className="area-source-note">Consulta: {date} · {time} (Europe/Madrid)</div>
                 <div className="area-source-note">{areaSourceLabel}</div>
                 <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. LiDAR válido en {Math.round(areaReport.terrainCoveragePercent)}% de las muestras. El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
                 <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
