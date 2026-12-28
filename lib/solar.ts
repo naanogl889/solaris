@@ -101,10 +101,19 @@ export function getSolarMetrics(date: Date, latitude: number, longitude: number)
   }
 
   const position = SunCalc.getPosition(date, latitude, longitude);
-  // Pass the observer's actual Madrid UTC offset so sunrise/sunset belong to the
-  // selected Madrid calendar day, regardless of the Vercel server timezone.
-  const utcOffset = getMadridUtcOffsetMinutes(date);
-  const times = SunCalc.getTimes(date, latitude, longitude, 0, utcOffset);
+  // Use the UTC offset at local noon for the selected Madrid civil date. This
+  // matters on DST transition days: sunrise, solar noon and sunset all belong
+  // to the same calendar day even when the selected instant is before the
+  // spring-forward or after the autumn-back transition.
+  const localDateParts = getParts(date);
+  const representativeNoon = new Date(Date.UTC(
+    Number(localDateParts.year),
+    Number(localDateParts.month) - 1,
+    Number(localDateParts.day),
+    12
+  ));
+  const civilDayUtcOffset = getMadridUtcOffsetMinutes(representativeNoon);
+  const times = SunCalc.getTimes(representativeNoon, latitude, longitude, 0, civilDayUtcOffset);
 
   const elevation = position.altitude;
   const azimuth = normalizeBearing(position.azimuth);
