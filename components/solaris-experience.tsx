@@ -92,79 +92,6 @@ function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureColl
   return { type: "FeatureCollection", features };
 }
 
-type MapBounds = {
-  west: number;
-  south: number;
-  east: number;
-  north: number;
-};
-
-type CanvasShadowSource = {
-  setCoordinates: (coordinates: [[number, number], [number, number], [number, number], [number, number]]) => void;
-  play: () => void;
-  pause: () => void;
-};
-
-function mercatorY(latitude: number): number {
-  const clamped = Math.max(-85.051129, Math.min(85.051129, latitude));
-  const radians = clamped * Math.PI / 180;
-  return 0.5 - Math.log(Math.tan(Math.PI / 4 + radians / 2)) / (2 * Math.PI);
-}
-
-/**
- * Paints a geographic mask of the swept building footprints.
- * Each footprint is swept by the horizontal shadow vector. Drawing its
- * footprint, translated footprint and one quad per edge preserves concave
- * courtyards/notches instead of filling the convex hull.
- */
-function paintShadowMask(
-  canvas: HTMLCanvasElement,
-  buildings: BuildingFeature[],
-  solar: ReturnType<typeof getSolarMetrics> | null,
-  bounds: MapBounds
-): void {
-  const context = canvas.getContext("2d");
-  if (!context) return;
-
-  const width = canvas.width;
-  const height = canvas.height;
-  context.clearRect(0, 0, width, height);
-
-  if (!solar || bounds.east <= bounds.west || bounds.north <= bounds.south) return;
-
-  const northMercator = mercatorY(bounds.north);
-  const southMercator = mercatorY(bounds.south);
-  const mercatorHeight = southMercator - northMercator;
-  if (!Number.isFinite(mercatorHeight) || mercatorHeight <= 0) return;
-
-  const toPixel = (lng: number, lat: number): [number, number] => [
-    ((lng - bounds.west) / (bounds.east - bounds.west)) * width,
-    ((mercatorY(lat) - northMercator) / mercatorHeight) * height
-  ];
-
-  const sweep = makeShadowSweepCollection(buildings, solar, 5000);
-  context.fillStyle = "rgba(38, 59, 67, 1)";
-  context.globalAlpha = 1;
-
-  for (const component of sweep.features) {
-    const ring = component.geometry.coordinates[0];
-    if (!ring || ring.length < 4) continue;
-
-    const pixels = ring.map((point) => toPixel(point[0], point[1]));
-    context.beginPath();
-    context.moveTo(pixels[0][0], pixels[0][1]);
-    for (let i = 1; i < pixels.length; i++) {
-      context.lineTo(pixels[i][0], pixels[i][1]);
-    }
-    context.closePath();
-    // Paint opaque components. The final MapLibre raster opacity is applied
-    // once to the whole mask, so overlapping shadows do not become darker.
-    context.fill();
-  }
-
-  context.globalAlpha = 1;
-}
-
 export default function SolarisExperience() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -204,6 +131,8 @@ export default function SolarisExperience() {
     [selectedDateTime, selectedLocation]
   );
   const daylight = solar.elevation > 0;
+  const solarPhase = solar.elevation <= -6 ? "night" : solar.elevation <= 0 ? "twilight" : "day";
+  const solarPhaseLabel = solarPhase === "night" ? "NOCHE" : solarPhase === "twilight" ? "CREPÚSCULO" : "DÍA";
   solarRef.current = solar;
   const solarVisual = useMemo(() => getSolarVisualState(solar), [solar]);
   const lightPercent = Math.round(solarVisual.intensity * 100);
@@ -303,24 +232,9 @@ export default function SolarisExperience() {
           });
 
           map.addSource("solaris-buildings", { type: "geojson", data: EMPTY_GEOJSON as never });
-          // The Positron style already declares the "openmaptiles" vector
-          // source. Reuse it for 3D buildings to keep all footprints aligned.
-          const shadowCanvas = document.createElement("canvas");
-          shadowCanvas.width = 1024;
-          shadowCanvas.height = 1024;
-          const initialBounds = map.getBounds();
-          const canvasCoordinates: [[number, number], [number, number], [number, number], [number, number]] = [
-            [initialBounds.getWest(), initialBounds.getNorth()],
-            [initialBounds.getEast(), initialBounds.getNorth()],
-            [initialBounds.getEast(), initialBounds.getSouth()],
-            [initialBounds.getWest(), initialBounds.getSouth()]
-          ];
-          map.addSource("solaris-shadow-raster", {
-            type: "canvas",
-            canvas: shadowCanvas,
-            animate: false,
-            coordinates: canvasCoordinates
-          });
+          // A GeoJSON source lets MapLibre project the shadow geometry with
+          // the exact same camera transform as roads and buildings.
+          map.addSource("solaris-shadows", { type: "geojson", data: EMPTY_GEOJSON as never });
           map.addSource("solaris-selection", {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] } as never
@@ -328,13 +242,23 @@ export default function SolarisExperience() {
 
           const firstSymbolLayer = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
           map.addLayer({
-            id: "solaris-shadows-raster",
-            type: "raster",
-            source: "solaris-shadow-raster",
+            id: "solaris-shadows-fill",
+            type: "fill",
+            source: "solaris-shadows",
             paint: {
-              "raster-opacity": 0.34,
-              "raster-fade-duration": 0,
-              "raster-resampling": "nearest"
+              "fill-color": "#263c4b",
+              "fill-opacity": 0.62,
+              "fill-antialias": true
+            }
+          }, firstSymbolLayer);
+          map.addLayer({
+            id: "solaris-shadows-outline",
+            type: "line",
+            source: "solaris-shadows",
+            paint: {
+              "line-color": "#172d3a",
+              "line-opacity": 0.22,
+              "line-width": 0.55
             }
           }, firstSymbolLayer);
 
@@ -373,26 +297,15 @@ export default function SolarisExperience() {
             );
           };
 
-          const shadowSource = map.getSource("solaris-shadow-raster") as unknown as CanvasShadowSource;
+          const shadowSource = map.getSource("solaris-shadows") as GeoJSONSource;
           const redrawShadowRaster = () => {
-            const bounds = map.getBounds();
-            shadowSource.setCoordinates([
-              [bounds.getWest(), bounds.getNorth()],
-              [bounds.getEast(), bounds.getNorth()],
-              [bounds.getEast(), bounds.getSouth()],
-              [bounds.getWest(), bounds.getSouth()]
-            ]);
-            paintShadowMask(shadowCanvas, buildingsRef.current, solarRef.current, {
-              west: bounds.getWest(),
-              south: bounds.getSouth(),
-              east: bounds.getEast(),
-              north: bounds.getNorth()
-            });
-            // CanvasSource is static for performance; play/pause requests a
-            // single texture refresh after each new solar/map/building state.
-            shadowSource.play();
+            const shadowGeometry = makeShadowSweepCollection(
+              buildingsRef.current,
+              solarRef.current ?? getSolarMetrics(new Date(Number.NaN), 0, 0),
+              5000
+            );
+            shadowSource.setData(shadowGeometry as never);
             map.triggerRepaint();
-            window.requestAnimationFrame(() => shadowSource.pause());
           };
           redrawShadowRasterRef.current = redrawShadowRaster;
 
@@ -753,7 +666,7 @@ export default function SolarisExperience() {
                 <span className="sun-card-kicker">POSICIÓN SOLAR</span>
                 <div className="sun-status">
                   <span className={daylight ? "sun-status-dot" : "sun-status-dot is-night"} />
-                  {daylight ? "Sol sobre el horizonte" : "Sol bajo el horizonte"}
+                  {solarPhase === "night" ? "NOCHE · SIN SOL DIRECTO" : solarPhase === "twilight" ? "AMANECER / ATARDECER" : "DÍA · SOL SOBRE HORIZONTE"}
                 </div>
               </div>
               <div className="sun-symbol" aria-hidden="true">☼</div>
@@ -800,8 +713,8 @@ export default function SolarisExperience() {
               <span className="section-index">03</span>
               <span>LECTURA DEL MAPA</span>
             </div>
-            <div className="legend-row"><span className="legend-swatch legend-shadow" /><span>Sombra de edificio estimada</span></div>
-            <div className="legend-row"><span className="legend-swatch legend-sun" /><span>Sin oclusión OSM detectada</span></div>
+            <div className="legend-row"><span className="legend-swatch legend-shadow" /><span>Sombra proyectada de edificios</span></div>
+            <div className="legend-row"><span className="legend-swatch legend-sun" /><span>Suelo con sol directo estimado</span></div>
             <div className="legend-row"><span className="legend-swatch legend-building" /><span>Edificios 3D detectados</span></div>
             <div className="height-quality" aria-label="Procedencia de las alturas de edificios">
               <div><strong>{heightQuality.tag.toLocaleString("es-ES")}</strong><span>ETIQUETA OSM</span></div>
@@ -823,11 +736,12 @@ export default function SolarisExperience() {
         <div className="map-panel">
           <div ref={mapContainerRef} className="map-canvas" aria-label="Mapa 3D interactivo de Sevilla" />
           <div className="map-lighting" style={{ opacity: solarVisual.darkness }} aria-hidden="true" />
+          <div className="map-daylight" style={{ opacity: solarVisual.sunlight }} aria-hidden="true" />
           <div className="map-golden-hour" style={{ opacity: solarVisual.warmth }} aria-hidden="true" />
           <div className="map-solar-panel" aria-label="Posición real del Sol en la bóveda celeste local">
             <div className="map-solar-panel-head">
               <span>POSICIÓN DEL SOL</span>
-              <strong>{solarVisual.visible ? "SOBRE HORIZONTE" : "BAJO HORIZONTE"}</strong>
+              <strong>{solarPhaseLabel}</strong>
             </div>
             <svg className="map-sky-dome" viewBox="0 0 100 100" role="img" aria-label={`Azimut ${azimuthText}, elevación ${elevationText}`}>
               <circle cx="50" cy="50" r="40" className="sky-horizon" />
@@ -855,6 +769,7 @@ export default function SolarisExperience() {
           <div className="map-top-label">
             <span className="map-label-kicker">EXPLORANDO</span>
             <strong>{placeName}</strong>
+            <div className={`map-phase-flag is-${solarPhase}`}>{solarPhase === "night" ? "NOCHE · SIN LUZ SOLAR" : solarPhase === "twilight" ? "CREPÚSCULO" : "DÍA · LUZ SOLAR"}</div>
             <div className="map-light-reading">
               <span>INTENSIDAD DIRECTA TEÓRICA</span>
               <strong>{lightPercent}%</strong>
@@ -864,7 +779,7 @@ export default function SolarisExperience() {
             </div>
           </div>
           <div className="map-date-chip">
-            <span className="map-chip-sun">☼</span>
+            <span className={solarPhase === "night" ? "map-chip-sun is-night" : "map-chip-sun"}>{solarPhase === "night" ? "☾" : "☼"}</span>
             {mounted ? new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "short", year: "numeric" }).format(selectedDateTime) : "27 dic 2026"}
             <span className="chip-divider" />
             {time}
