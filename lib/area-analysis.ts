@@ -111,10 +111,12 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
   if(maxX-minX>600||maxY-minY>600)return null;
   const nativeLidar = Boolean(surface && surface.dsm.cellsize <= 1);
-  const targetSamples = nativeLidar ? 900 : 360;
+  // Keep the sample budget bounded for 50 cm ray casting: each sample can
+  // require hundreds of line-of-sight reads for every half-hour interval.
+  const targetSamples = 360;
   const minSpacing = nativeLidar ? 1 : 2;
   const spacing=Math.max(minSpacing,Math.sqrt(((maxX-minX)*(maxY-minY))/targetSamples));
-  const maxSamples = nativeLidar ? 1000 : 450;
+  const maxSamples = 450;
   const buildingIndex=createLocalBuildingShadowIndex(buildings,originLng,originLat);
   const samples:Array<{lng:number;lat:number;x:number;y:number;localX:number;localY:number;terrainAvailable:boolean}>=[];
   for(let y=minY+spacing/2;y<maxY;y+=spacing){
