@@ -191,6 +191,7 @@ export default function SolarisExperience() {
   const [searching, setSearching] = useState(false);
   const [buildings, setBuildings] = useState<BuildingFeature[]>([]);
   const [loadingBuildings, setLoadingBuildings] = useState(false);
+  const [canRetryBuildings, setCanRetryBuildings] = useState(false);
   const [mapMessage, setMapMessage] = useState("Preparando el mapa de Sevilla…");
   const [placeName, setPlaceName] = useState("Sevilla, España");
   const [selectedLocation, setSelectedLocation] = useState(SEVILLE);
@@ -495,6 +496,9 @@ export default function SolarisExperience() {
 
           const loadBuildings = async (force: boolean) => {
             if (map.getZoom() < 14.1) {
+              requestSequence += 1;
+              setLoadingBuildings(false);
+              setCanRetryBuildings(false);
               buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
@@ -526,8 +530,19 @@ export default function SolarisExperience() {
 
             if (!force && !movedEnough && !zoomChangedEnough && !sunChangedEnough) return;
 
-            if (movedEnough || zoomChangedEnough) {
+            const viewChanged = movedEnough || zoomChangedEnough;
+            if (viewChanged) {
+              // Never leave shadows from the previous location on screen while
+              // the new building window is being fetched.
+              requestSequence += 1;
+              setLoadingBuildings(false);
+              setCanRetryBuildings(false);
+              buildingsRef.current = [];
+              setBuildings([]);
+              setDataUpdated(false);
               setBuildingDisplayMode("preview");
+              (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              redrawShadowRasterRef.current?.();
             }
 
             const metresPerDegreeLng = 111320 * Math.max(0.15, Math.cos(center.lat * Math.PI / 180));
@@ -542,6 +557,9 @@ export default function SolarisExperience() {
             const east = bounds.getEast() + Math.max(0, sunEast) / metresPerDegreeLng;
 
             if ((north - south) > 0.079 || (east - west) > 0.079) {
+              requestSequence += 1;
+              setLoadingBuildings(false);
+              setCanRetryBuildings(false);
               buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
@@ -557,6 +575,7 @@ export default function SolarisExperience() {
             lastFetchSunAzimuth = azimuth;
             lastFetchShadowReach = shadowReach;
             const currentRequest = ++requestSequence;
+            setCanRetryBuildings(false);
             setLoadingBuildings(true);
 
             try {
@@ -575,12 +594,14 @@ export default function SolarisExperience() {
               setBuildings(collection.features);
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(collection as never);
               if (collection.features.length) {
+                setCanRetryBuildings(false);
                 setBuildingDisplayMode("detail");
                 setDataUpdated(true);
                 setMapMessage(
                   collection.features.length.toLocaleString("es-ES") + " edificios detallados · OpenStreetMap"
                 );
               } else {
+                setCanRetryBuildings(false);
                 const vectorFallback = getVisibleVectorTileBuildings(map);
                 buildingsRef.current = vectorFallback.features;
                 setBuildings(vectorFallback.features);
@@ -595,6 +616,7 @@ export default function SolarisExperience() {
               redrawShadowRasterRef.current?.();
             } catch {
               if (disposed || currentRequest !== requestSequence) return;
+              setCanRetryBuildings(true);
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
               const vectorFallback = getVisibleVectorTileBuildings(map);
               buildingsRef.current = vectorFallback.features;
@@ -1200,6 +1222,11 @@ export default function SolarisExperience() {
             <div className="data-status" role="status" aria-live="polite" aria-atomic="true">
               <span className={loadingBuildings ? "status-pulse is-loading" : "status-pulse"} />
               <span>{mapMessage}</span>
+              {canRetryBuildings && (
+                <button type="button" className="status-retry" onClick={() => loadBuildingsRef.current?.(true)}>
+                  Reintentar
+                </button>
+              )}
             </div>
           </div>
 
