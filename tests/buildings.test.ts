@@ -4,12 +4,35 @@ import {
   getOpenFreeMapBuildingMetrics,
   OPENFREEMAP_BUILDING_LAYER,
   OPENFREEMAP_STYLE_URL,
-  OPENFREEMAP_VECTOR_SOURCE_ID
+  OPENFREEMAP_VECTOR_SOURCE_ID,
+  OPENFREEMAP_2D_BUILDING_LAYER_ID,
+  OPENFREEMAP_2D_BUILDING_MIN_ZOOM,
+  OPENFREEMAP_2D_BUILDING_MAX_ZOOM,
+  OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
+  OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM
 } from "../lib/openfreemap-buildings";
 
 describe("OpenFreeMap vector layer configuration", () => {
   it("uses the official OpenFreeMap Positron style", () => {
     assert.equal(OPENFREEMAP_STYLE_URL, "https://tiles.openfreemap.org/styles/positron");
+  });
+
+  it("hands off cleanly from Positron 2D buildings to 3D extrusions", () => {
+    assert.equal(OPENFREEMAP_2D_BUILDING_LAYER_ID, "building");
+    assert.equal(OPENFREEMAP_2D_BUILDING_MIN_ZOOM, 12);
+    assert.equal(OPENFREEMAP_2D_BUILDING_MAX_ZOOM, 14.5);
+    assert.equal(OPENFREEMAP_3D_BUILDING_MIN_ZOOM, 14.5);
+    assert.equal(OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM, 15.5);
+    assert.equal(OPENFREEMAP_BUILDING_LAYER.minzoom, OPENFREEMAP_2D_BUILDING_MAX_ZOOM);
+
+    const height = OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-height"];
+    const base = OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-base"];
+    assert.equal(height[3], 14.5);
+    assert.equal(height[4], 0);
+    assert.equal(height[5], 15.5);
+    assert.equal(base[3], 14.5);
+    assert.equal(base[4], 0);
+    assert.equal(base[5], 15.5);
   });
 
   it("uses the same OpenMapTiles source as the Positron basemap", () => {
