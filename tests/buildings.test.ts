@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   getOpenFreeMapBuildingMetrics,
+  DETAILED_OSM_BUILDING_LAYER,
   OPENFREEMAP_BUILDING_LAYER,
   OPENFREEMAP_STYLE_URL,
   OPENFREEMAP_VECTOR_SOURCE_ID,
@@ -33,6 +34,23 @@ describe("OpenFreeMap vector layer configuration", () => {
     assert.equal(base[3], 14.5);
     assert.equal(base[4], 0);
     assert.equal(base[5], 15.5);
+  });
+
+  it("keeps detailed OSM geometry hidden until it replaces the vector preview", () => {
+    assert.equal(DETAILED_OSM_BUILDING_LAYER.id, "solaris-buildings-3d-detail");
+    assert.equal(DETAILED_OSM_BUILDING_LAYER.type, "fill-extrusion");
+    assert.equal(DETAILED_OSM_BUILDING_LAYER.source, "solaris-buildings");
+    assert.equal(DETAILED_OSM_BUILDING_LAYER.layout.visibility, "none");
+    assert.equal(DETAILED_OSM_BUILDING_LAYER.minzoom, OPENFREEMAP_3D_BUILDING_MIN_ZOOM);
+  });
+
+  it("uses the same zoom ramp for detailed OSM height and live vector height", () => {
+    const liveHeight = OPENFREEMAP_BUILDING_LAYER.paint["fill-extrusion-height"];
+    const detailedHeight = DETAILED_OSM_BUILDING_LAYER.paint["fill-extrusion-height"];
+
+    assert.equal(detailedHeight[3], liveHeight[3]);
+    assert.equal(detailedHeight[4], liveHeight[4]);
+    assert.equal(detailedHeight[5], liveHeight[5]);
   });
 
   it("uses the same OpenMapTiles source as the Positron basemap", () => {
