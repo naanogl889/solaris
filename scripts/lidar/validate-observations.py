@@ -142,8 +142,8 @@ def main() -> int:
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")
     print(rendered)
-    if len(rows) < 30:
-        print("\nAVISO: muestra insuficiente para una validación inicial (menos de 30 observaciones).", file=sys.stderr)
+    if len(eligible_rows) < 30:
+        print("\nAVISO: muestra insuficiente para una validación inicial del modelo de edificios (menos de 30 observaciones válidas tras excluir oclusión vegetal).", file=sys.stderr)
     return 0
 
 
