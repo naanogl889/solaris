@@ -6,7 +6,10 @@ import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
   OPENFREEMAP_BUILDING_LAYER,
   OPENFREEMAP_STYLE_URL,
-  OPENFREEMAP_VECTOR_SOURCE_ID
+  OPENFREEMAP_VECTOR_SOURCE_ID,
+  OPENFREEMAP_2D_BUILDING_LAYER_ID,
+  OPENFREEMAP_2D_BUILDING_MIN_ZOOM,
+  OPENFREEMAP_2D_BUILDING_MAX_ZOOM
 } from "@/lib/openfreemap-buildings";
 import {
   EMPTY_FEATURES,
@@ -332,6 +335,16 @@ export default function SolarisExperience() {
               "raster-resampling": "nearest"
             }
           }, firstSymbolLayer);
+
+          // Positron includes a 2D building fill. Stop it where the 3D layer
+          // starts, otherwise the two independent representations overlap.
+          if (map.getLayer(OPENFREEMAP_2D_BUILDING_LAYER_ID)) {
+            map.setLayerZoomRange(
+              OPENFREEMAP_2D_BUILDING_LAYER_ID,
+              OPENFREEMAP_2D_BUILDING_MIN_ZOOM,
+              OPENFREEMAP_2D_BUILDING_MAX_ZOOM
+            );
+          }
 
           // The layer config is unit-tested separately so its source, filters
           // and zoom-dependent height expressions cannot drift unnoticed.
