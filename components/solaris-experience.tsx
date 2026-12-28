@@ -888,7 +888,7 @@ export default function SolarisExperience() {
       item.resolutionMeters, item.solarElevationDegrees, item.solarAzimuthDegrees,
       item.vegetationPotential
     ].map(quote).join(","));
-    const blob = new Blob(["\\ufeff" + [columns.join(","), ...rows].join("\\n")], {
+    const blob = new Blob(["\ufeff" + [columns.join(","), ...rows].join("\n")], {
       type: "text/csv;charset=utf-8"
     });
     const url = URL.createObjectURL(blob);
