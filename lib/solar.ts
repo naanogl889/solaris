@@ -1,11 +1,18 @@
 import * as SunCalc from "suncalc";
+import {
+  DEFAULT_BUILDING_HEIGHT_METERS,
+  MAX_MAP_SHADOW_DISTANCE_METERS,
+  MAX_SHADOW_BUILDING_HEIGHT_METERS,
+  type BuildingHeightSource
+} from "./building-heights";
 
 export type BuildingFeature = {
   type: "Feature";
   id?: number;
   properties: {
     height: number;
-    heightSource?: "tag" | "levels" | "default";
+    minHeight?: number;
+    heightSource?: BuildingHeightSource;
     name?: string;
   };
   geometry: { type: "Polygon"; coordinates: number[][][] };
@@ -224,9 +231,28 @@ export function isPointInsideBuildingFootprint(
 ): boolean {
   if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
   return buildings.some((building) => {
+    // Elevated passages and canopies do not occupy the ground footprint.
+    const minHeight = Number(building.properties.minHeight ?? 0);
+    if (Number.isFinite(minHeight) && minHeight > 0.05) return false;
     const ring = building.geometry.coordinates[0];
-    return Array.isArray(ring) && ring.length >= 4 && pointInRing(lng, lat, ring);
+    if (!Array.isArray(ring) || ring.length < 4) return false;
+    const bounds = getRingBounds(ring);
+    if (lng < bounds.minLng || lng > bounds.maxLng || lat < bounds.minLat || lat > bounds.maxLat) return false;
+    return pointInRing(lng, lat, ring);
   });
+}
+
+type RingBounds = { minLng: number; maxLng: number; minLat: number; maxLat: number };
+
+function getRingBounds(ring: number[][]): RingBounds {
+  let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  for (const point of ring) {
+    minLng = Math.min(minLng, point[0]);
+    maxLng = Math.max(maxLng, point[0]);
+    minLat = Math.min(minLat, point[1]);
+    maxLat = Math.max(maxLat, point[1]);
+  }
+  return { minLng, maxLng, minLat, maxLat };
 }
 
 /**
@@ -244,7 +270,7 @@ export function isPointInBuildingShadow(
   lat: number,
   buildings: BuildingFeature[],
   metrics: SolarMetrics,
-  maxDistanceMeters = 5000
+  maxDistanceMeters = MAX_MAP_SHADOW_DISTANCE_METERS
 ): boolean {
   if (
     !Number.isFinite(lng) || !Number.isFinite(lat) ||
@@ -267,12 +293,26 @@ export function isPointInBuildingShadow(
     const ring = building.geometry.coordinates[0];
     if (!ring || ring.length < 4) continue;
 
-    if (pointInRing(lng, lat, ring)) return true;
+    const bounds = getRingBounds(ring);
+    const rayEndLng = lng + (directionEast * maxDistanceMeters) / metresPerDegreeLng;
+    const rayEndLat = lat + (directionNorth * maxDistanceMeters) / metresPerDegreeLat;
+    if (
+      bounds.maxLng < Math.min(lng, rayEndLng) || bounds.minLng > Math.max(lng, rayEndLng) ||
+      bounds.maxLat < Math.min(lat, rayEndLat) || bounds.minLat > Math.max(lat, rayEndLat)
+    ) continue;
 
     const rawHeight = Number(building.properties.height);
     const height = Number.isFinite(rawHeight) && rawHeight > 0
-      ? Math.min(rawHeight, 120)
-      : 9;
+      ? Math.min(rawHeight, MAX_SHADOW_BUILDING_HEIGHT_METERS)
+      : DEFAULT_BUILDING_HEIGHT_METERS;
+    const rawMinHeight = Number(building.properties.minHeight ?? 0);
+    const minHeight = Number.isFinite(rawMinHeight) && rawMinHeight > 0
+      ? Math.min(rawMinHeight, height)
+      : 0;
+
+    // A solid building occupies the ground footprint. A raised structure does
+    // not: the sun ray must intersect its vertical interval [base, roof].
+    if (minHeight <= 0.05 && pointInRing(lng, lat, ring)) return true;
 
     for (let i = 0; i < ring.length - 1; i++) {
       const firstLng = ring[i][0];
@@ -297,7 +337,7 @@ export function isPointInBuildingShadow(
       ) continue;
 
       const rayHeightAtBuilding = distance * tangent;
-      if (height + 0.15 >= rayHeightAtBuilding) return true;
+      if (rayHeightAtBuilding >= minHeight - 0.15 && rayHeightAtBuilding <= height + 0.15) return true;
     }
   }
 
@@ -376,7 +416,7 @@ function closeCounterClockwiseRing(points: number[][]): number[][] {
 export function makeShadowSweepCollection(
   buildings: BuildingFeature[],
   metrics: SolarMetrics,
-  maxShadowLength = 5000
+  maxShadowLength = MAX_MAP_SHADOW_DISTANCE_METERS
 ): FeatureCollection {
   if (!Number.isFinite(metrics.elevation) || metrics.elevation <= 0 || !buildings.length) {
     return EMPTY_FEATURES;
@@ -405,27 +445,33 @@ export function makeShadowSweepCollection(
 
     const rawHeight = Number(building.properties.height);
     const buildingHeight = Number.isFinite(rawHeight) && rawHeight > 0
-      ? Math.min(rawHeight, 120)
-      : 9;
-    const shadowLength = Math.min(Math.max(100, maxShadowLength), buildingHeight / tangent);
-    const east = Math.sin(bearing) * shadowLength;
-    const north = Math.cos(bearing) * shadowLength;
-    const deltaLng = east / metresPerDegreeLng;
-    const deltaLat = north / metresPerDegreeLat;
+      ? Math.min(rawHeight, MAX_SHADOW_BUILDING_HEIGHT_METERS)
+      : DEFAULT_BUILDING_HEIGHT_METERS;
+    const rawMinHeight = Number(building.properties.minHeight ?? 0);
+    const minHeight = Number.isFinite(rawMinHeight) && rawMinHeight > 0
+      ? Math.min(rawMinHeight, buildingHeight)
+      : 0;
+    const shadowStart = Math.min(maxShadowLength, minHeight / tangent);
+    const shadowEnd = Math.min(maxShadowLength, buildingHeight / tangent);
+    if (!Number.isFinite(shadowEnd) || shadowEnd - shadowStart <= 0.05) continue;
 
-    const shifted = footprint.map((point) => [point[0] + deltaLng, point[1] + deltaLat]);
-    const polygons: number[][][] = [
-      footprint.map((point) => [...point]),
-      shifted.map((point) => [...point])
-    ];
+    const bearingEast = Math.sin(bearing);
+    const bearingNorth = Math.cos(bearing);
+    const offsetRing = (distance: number) => footprint.map((point) => [
+      point[0] + (bearingEast * distance) / metresPerDegreeLng,
+      point[1] + (bearingNorth * distance) / metresPerDegreeLat
+    ]);
+    const nearRing = offsetRing(shadowStart);
+    const farRing = offsetRing(shadowEnd);
+    const polygons: number[][][] = [nearRing, farRing];
 
     for (let i = 0; i < footprint.length; i++) {
       const next = (i + 1) % footprint.length;
       polygons.push([
-        [...footprint[i]],
-        [...footprint[next]],
-        [...shifted[next]],
-        [...shifted[i]]
+        [...nearRing[i]],
+        [...nearRing[next]],
+        [...farRing[next]],
+        [...farRing[i]]
       ]);
     }
 
@@ -451,7 +497,7 @@ export function makeShadowSweepCollection(
 export function makeShadowCollection(
   buildings: BuildingFeature[],
   metrics: SolarMetrics,
-  maxShadowLength = 5000
+  maxShadowLength = MAX_MAP_SHADOW_DISTANCE_METERS
 ): FeatureCollection {
   // Near/below the horizon, shadow lengths become unbounded and are not useful
   // at neighbourhood scale. Avoid drawing fictitious, enormous polygons.
@@ -482,22 +528,26 @@ export function makeShadowCollection(
 
     const rawHeight = Number(building.properties.height);
     const height = Number.isFinite(rawHeight) && rawHeight > 0
-      ? Math.min(rawHeight, 120)
-      : 9;
-    // Do not truncate ordinary low-angle shadows at 250 m. A 5 km
-    // safety limit only protects against malformed heights or near-horizon
-    // numerical extremes; the map viewport clips the rendered geometry.
-    const shadowLength = Math.min(Math.max(100, maxShadowLength), height / tangent);
-    const east = Math.sin(bearingRad) * shadowLength;
-    const north = Math.cos(bearingRad) * shadowLength;
+      ? Math.min(rawHeight, MAX_SHADOW_BUILDING_HEIGHT_METERS)
+      : DEFAULT_BUILDING_HEIGHT_METERS;
+    const rawMinHeight = Number(building.properties.minHeight ?? 0);
+    const minHeight = Number.isFinite(rawMinHeight) && rawMinHeight > 0
+      ? Math.min(rawMinHeight, height)
+      : 0;
+    const startDistance = Math.min(maxShadowLength, minHeight / tangent);
+    const endDistance = Math.min(maxShadowLength, height / tangent);
+    if (!Number.isFinite(endDistance) || endDistance - startDistance <= 0.05) continue;
 
+    const east = Math.sin(bearingRad);
+    const north = Math.cos(bearingRad);
     const footprintMeters = openRing.map((point) => [
       (point[0] - originLng) * metresPerDegreeLng,
       (point[1] - originLat) * metresPerDegreeLat
     ]);
-    const sweptPoints = footprintMeters.concat(
-      footprintMeters.map((point) => [point[0] + east, point[1] + north])
-    );
+    const sweptPoints = footprintMeters.flatMap((point) => [
+      [point[0] + east * startDistance, point[1] + north * startDistance],
+      [point[0] + east * endDistance, point[1] + north * endDistance]
+    ]);
     const hullMeters = convexHull(sweptPoints);
     if (hullMeters.length < 4) continue;
 
@@ -509,7 +559,7 @@ export function makeShadowCollection(
     result.push({
       type: "Feature",
       id: building.id,
-      properties: { height, heightSource: building.properties.heightSource, name: building.properties.name },
+      properties: { height, minHeight, heightSource: building.properties.heightSource, name: building.properties.name },
       geometry: { type: "Polygon", coordinates: [hullLngLat] }
     });
   }
@@ -528,7 +578,8 @@ export function getMadridDateTime(date: Date = new Date()): { date: string; time
 /**
  * Converts a wall-clock date/time in Europe/Madrid into a real UTC Date.
  * SOLARIS uses Europe/Madrid independently of the visitor's device timezone.
- * The selectable daylight window (06:00–22:00) avoids DST transition gaps.
+ * Repeated autumn times resolve to their first occurrence; nonexistent spring
+ * times move forward by the DST gap, matching the usual calendar behaviour.
  */
 export function dateTimeInMadrid(dateValue: string, timeValue: string): Date {
   const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
@@ -541,20 +592,40 @@ export function dateTimeInMadrid(dateValue: string, timeValue: string): Date {
   const hour = Number(timeMatch[1]);
   const minute = Number(timeMatch[2]);
   const wallClockAsUtc = Date.UTC(year, month - 1, day, hour, minute);
-
   const check = new Date(wallClockAsUtc);
   if (
     check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 ||
     check.getUTCDate() !== day || hour > 23 || minute > 59
   ) return new Date(Number.NaN);
 
-  const parts = getParts(new Date(wallClockAsUtc));
-  const representedAsUtc = Date.UTC(
-    Number(parts.year), Number(parts.month) - 1, Number(parts.day),
-    Number(parts.hour), Number(parts.minute)
-  );
-  const madridOffsetMs = representedAsUtc - wallClockAsUtc;
-  return new Date(wallClockAsUtc - madridOffsetMs);
+  // Sample both sides of the target local day so a DST transition is handled
+  // even when the requested wall-clock time itself does not exist.
+  const offsets = new Set([
+    getMadridUtcOffsetMinutes(new Date(wallClockAsUtc - 12 * 60 * 60 * 1000)),
+    getMadridUtcOffsetMinutes(new Date(wallClockAsUtc)),
+    getMadridUtcOffsetMinutes(new Date(wallClockAsUtc + 12 * 60 * 60 * 1000))
+  ]);
+  const candidates = [...offsets].map((offset) => new Date(wallClockAsUtc - offset * 60000));
+  const localClockValue = (date: Date) => {
+    const parts = getParts(date);
+    return Date.UTC(
+      Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+      Number(parts.hour), Number(parts.minute)
+    );
+  };
+
+  const exact = candidates
+    .filter((candidate) => localClockValue(candidate) === wallClockAsUtc)
+    .sort((a, b) => a.getTime() - b.getTime());
+  if (exact.length) return exact[0];
+
+  // During the spring-forward gap, choose the first valid wall-clock time
+  // after the requested time while preserving minutes (02:30 -> 03:30).
+  const afterGap = candidates
+    .map((candidate) => ({ candidate, local: localClockValue(candidate) }))
+    .filter(({ local }) => local > wallClockAsUtc && local - wallClockAsUtc <= 3 * 60 * 60 * 1000)
+    .sort((a, b) => a.local - b.local || a.candidate.getTime() - b.candidate.getTime());
+  return afterGap[0]?.candidate ?? new Date(Number.NaN);
 }
 
 export function formatClock(date: Date | null): string {
