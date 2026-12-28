@@ -97,8 +97,10 @@ describe("solar position and shadow geometry", () => {
       SEVILLE.longitude
     );
 
-    assert.ok(winter.sunrise && winter.sunset);
-    assert.ok(summer.sunrise && summer.sunset);
+    assert.ok(winter.sunrise && winter.solarNoon && winter.sunset);
+    assert.ok(summer.sunrise && summer.solarNoon && summer.sunset);
+    assert.match(formatClock(winter.solarNoon), /^13:/, "winter solar noon belongs to Madrid civil time");
+    assert.match(formatClock(summer.solarNoon), /^14:/, "summer solar noon includes daylight saving time");
     assert.match(formatClock(winter.sunrise), /^08:/);
     assert.match(formatClock(winter.sunset), /^(17|18):/);
     assert.match(formatClock(summer.sunrise), /^(06|07):/);
@@ -119,6 +121,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 45,
       azimuth: 270,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 90,
       maximumElevation: 76
@@ -159,6 +162,7 @@ describe("solar position and shadow geometry", () => {
         elevation: 45,
         azimuth: (testCase.bearing + 180) % 360,
         sunrise: null,
+      solarNoon: null,
         sunset: null,
         shadowBearing: testCase.bearing,
         maximumElevation: 76
@@ -193,6 +197,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 2.5,
       azimuth: 270,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 90,
       maximumElevation: 76
@@ -225,6 +230,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 1,
       azimuth: 90,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 270,
       maximumElevation: 76
@@ -254,6 +260,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 0,
       azimuth: 90,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 270,
       maximumElevation: 76
@@ -262,6 +269,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 0,
       azimuth: 270,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 90,
       maximumElevation: 76
@@ -270,6 +278,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 90,
       azimuth: 180,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 0,
       maximumElevation: 90
@@ -287,6 +296,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 3,
       azimuth: 100,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 280,
       maximumElevation: 70
@@ -295,6 +305,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 70,
       azimuth: 180,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 0,
       maximumElevation: 70
@@ -303,6 +314,7 @@ describe("solar position and shadow geometry", () => {
       elevation: -12,
       azimuth: 270,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 90,
       maximumElevation: 30
@@ -312,6 +324,7 @@ describe("solar position and shadow geometry", () => {
       elevation: -3,
       azimuth: 270,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 90,
       maximumElevation: 30
@@ -354,6 +367,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 30,
       azimuth: 90,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 270,
       maximumElevation: 76
@@ -374,6 +388,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 45,
       azimuth: 270,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 90,
       maximumElevation: 76
@@ -424,6 +439,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 35,
       azimuth: 0,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 180,
       maximumElevation: 76
@@ -467,6 +483,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 35,
       azimuth: 0,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 180,
       maximumElevation: 76
@@ -483,6 +500,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 45,
       azimuth: 270,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 90,
       maximumElevation: 76
@@ -499,6 +517,7 @@ describe("solar position and shadow geometry", () => {
       elevation: 35,
       azimuth: 210,
       sunrise: null,
+      solarNoon: null,
       sunset: null,
       shadowBearing: 30,
       maximumElevation: 76
