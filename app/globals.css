@@ -19,7 +19,7 @@ html, body { min-height: 100%; margin: 0; }
 body { background: var(--paper); color: var(--ink); font-family: var(--sans); }
 button, input { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 2px solid #bf8d4a; outline-offset: 3px; }
+button:focus-visible, input:focus-visible { outline: 2px solid #805d34; outline-offset: 3px; }
 .solaris-shell { width: min(1600px, 100%); margin: 0 auto; padding: 0 42px 22px; }
 .topbar { height: 74px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #dedfd8; }
 .brand { display: flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; }
