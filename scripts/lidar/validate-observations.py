@@ -106,6 +106,7 @@ def main() -> int:
                     "predicted": parse_bool(item["predicted_direct_sun"]),
                     "source": (item.get("prediction_source") or "unknown").strip(),
                     "resolution_m": resolution,
+                    "vegetation_potential": parse_bool(item.get("vegetation_potential", "false")),
                 })
             except (TypeError, ValueError, KeyError) as exc:
                 raise SystemExit(f"Fila {line}: {exc}") from exc
@@ -113,9 +114,12 @@ def main() -> int:
     if not rows:
         raise SystemExit("El CSV no contiene observaciones válidas.")
 
+    eligible_rows = [row for row in rows if not row["vegetation_potential"]]
     report: dict[str, Any] = {
         "generated_at": datetime.now().astimezone().isoformat(),
-        "overall": score(rows),
+        "observations_total": len(rows),
+        "observations_excluded_for_potential_vegetation": len(rows) - len(eligible_rows),
+        "overall_building_model_score": score(eligible_rows),
         "by_source": {},
         "by_resolution_m": {},
         "note": (
@@ -127,7 +131,7 @@ def main() -> int:
     }
     by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_resolution: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for row in rows:
+    for row in eligible_rows:
         by_source[row["source"]].append(row)
         key = f'{row["resolution_m"]:.2f} m'
         by_resolution[key].append(row)
