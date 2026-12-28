@@ -1,12 +1,17 @@
 export const OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 export const OPENFREEMAP_VECTOR_SOURCE_ID = "openmaptiles";
+export const OPENFREEMAP_2D_BUILDING_LAYER_ID = "building";
+export const OPENFREEMAP_2D_BUILDING_MIN_ZOOM = 12;
+export const OPENFREEMAP_2D_BUILDING_MAX_ZOOM = 14.5;
+export const OPENFREEMAP_3D_BUILDING_MIN_ZOOM = 14.5;
+export const OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM = 15.5;
 
 export const OPENFREEMAP_BUILDING_LAYER = {
   id: "solaris-buildings-3d-live",
   type: "fill-extrusion",
   source: OPENFREEMAP_VECTOR_SOURCE_ID,
   "source-layer": "building",
-  minzoom: 15,
+  minzoom: OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
   filter: [
     "all",
     ["!=", ["get", "hide_3d"], true],
@@ -23,9 +28,9 @@ export const OPENFREEMAP_BUILDING_LAYER = {
       "interpolate",
       ["linear"],
       ["zoom"],
-      15,
+      OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
       0,
-      16,
+      OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM,
       ["to-number", ["get", "render_height"]]
     ],
     "fill-extrusion-base": [
