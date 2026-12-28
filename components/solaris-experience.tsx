@@ -555,7 +555,7 @@ export default function SolarisExperience() {
               disposed ||
               buildingsRef.current.length > 0 ||
               map.getZoom() < 14.1 ||
-              (solarRef.current?.elevation ?? -1) <= 2
+              (solarRef.current?.elevation ?? -1) <= 0
             ) return;
 
             const vectorFallback = getVisibleVectorTileBuildings(map);
