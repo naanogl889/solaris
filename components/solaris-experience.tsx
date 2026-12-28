@@ -5,6 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
   OPENFREEMAP_BUILDING_LAYER,
+  DETAILED_OSM_BUILDING_LAYER,
   OPENFREEMAP_STYLE_URL,
   OPENFREEMAP_VECTOR_SOURCE_ID,
   OPENFREEMAP_2D_BUILDING_LAYER_ID,
@@ -56,7 +57,8 @@ function parseHeight(tags: Record<string, string>): HeightInfo {
     return { height: levels * 3.1, heightSource: "levels" };
   }
 
-  return { height: 9, heightSource: "default" };
+  // Match OpenMapTiles' generic fallback instead of overstating buildings.
+  return { height: 5, heightSource: "default" };
 }
 
 function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureCollection {
@@ -346,22 +348,30 @@ export default function SolarisExperience() {
             );
           }
 
-          // The layer config is unit-tested separately so its source, filters
-          // and zoom-dependent height expressions cannot drift unnoticed.
-          if (map.getSource(OPENFREEMAP_VECTOR_SOURCE_ID)) {
+          const hasVectorBuildingPreview = Boolean(map.getSource(OPENFREEMAP_VECTOR_SOURCE_ID));
+          if (hasVectorBuildingPreview) {
             map.addLayer(OPENFREEMAP_BUILDING_LAYER as never, firstSymbolLayer);
-            map.on("sourcedata", (event) => {
-              if (
-                event.sourceId === OPENFREEMAP_VECTOR_SOURCE_ID &&
-                event.isSourceLoaded &&
-                !disposed
-              ) {
-                setMapMessage("Edificios 3D disponibles · OpenFreeMap / OpenMapTiles");
-              }
-            });
           } else {
             setMapMessage("El estilo base no incluye el origen vectorial de edificios esperado.");
           }
+
+          // Detailed OSM geometries replace the generalized vector preview
+          // after Overpass responds. The preview remains visible on failures.
+          map.addLayer(DETAILED_OSM_BUILDING_LAYER as never, firstSymbolLayer);
+          const setBuildingDisplayMode = (mode: "preview" | "detail") => {
+            if (hasVectorBuildingPreview) {
+              map.setLayoutProperty(
+                "solaris-buildings-3d-live",
+                "visibility",
+                mode === "preview" ? "visible" : "none"
+              );
+            }
+            map.setLayoutProperty(
+              "solaris-buildings-3d-detail",
+              "visibility",
+              mode === "detail" ? "visible" : "none"
+            );
+          };
 
           const shadowSource = map.getSource("solaris-shadow-raster") as unknown as CanvasShadowSource;
           const redrawShadowRaster = () => {
@@ -411,6 +421,7 @@ export default function SolarisExperience() {
               buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
+              setBuildingDisplayMode("preview");
               setMapMessage("Acércate un poco más para consultar las sombras de edificios.");
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
               redrawShadowRasterRef.current?.();
@@ -441,6 +452,10 @@ export default function SolarisExperience() {
 
             if (!force && !movedEnough && !zoomChangedEnough && !sunChangedEnough) return;
 
+            if (movedEnough || zoomChangedEnough) {
+              setBuildingDisplayMode("preview");
+            }
+
             const metresPerDegreeLng = 111320 * Math.max(0.15, Math.cos(center.lat * Math.PI / 180));
             const sunEast = Math.sin(azimuth * Math.PI / 180) * shadowReach;
             const sunNorth = Math.cos(azimuth * Math.PI / 180) * shadowReach;
@@ -456,6 +471,7 @@ export default function SolarisExperience() {
               buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
+              setBuildingDisplayMode("preview");
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
               redrawShadowRasterRef.current?.();
               setMapMessage("Acércate para calcular las sombras con detalle.");
@@ -484,21 +500,27 @@ export default function SolarisExperience() {
               buildingsRef.current = collection.features;
               setBuildings(collection.features);
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(collection as never);
+              if (collection.features.length) {
+                setBuildingDisplayMode("detail");
+              } else {
+                setBuildingDisplayMode("preview");
+              }
               redrawShadowRasterRef.current?.();
               setMapMessage(
                 collection.features.length
-                  ? collection.features.length.toLocaleString("es-ES") + " geometrías detalladas para sombras · OSM"
-                  : "Edificios 3D visibles; sin geometrías detalladas disponibles para las sombras."
+                  ? collection.features.length.toLocaleString("es-ES") + " edificios 3D detallados · OSM"
+                  : "Vista vectorial 3D activa; no hay geometrías detalladas para esta zona."
               );
-              setDataUpdated(true);
+              setDataUpdated(collection.features.length > 0);
             } catch {
               if (disposed || currentRequest !== requestSequence) return;
               buildingsRef.current = [];
               setBuildings([]);
               setDataUpdated(false);
+              setBuildingDisplayMode("preview");
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
               redrawShadowRasterRef.current?.();
-              setMapMessage("No se han podido cargar los edificios. El mapa base sigue disponible.");
+              setMapMessage("No se han podido cargar los detalles OSM. Se mantiene la vista vectorial 3D.");
             } finally {
               if (!disposed && currentRequest === requestSequence) setLoadingBuildings(false);
             }
