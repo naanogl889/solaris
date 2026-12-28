@@ -91,7 +91,7 @@ def recursive_strings(value: Any):
 
 
 def inspect_source(path: Path) -> tuple[dict[str, float], dict[str, Any]]:
-    raw = run(["pdal", "info", "--summary", "--metadata", str(path)])
+    raw = run(["pdal", "info", "--metadata", str(path)])
     try:
         info = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -101,12 +101,43 @@ def inspect_source(path: Path) -> tuple[dict[str, float], dict[str, Any]]:
     if not bounds:
         raise RuntimeError("No se pudieron leer los límites espaciales del LAZ.")
     metadata_text = " ".join(recursive_strings(info)).lower()
-    if "25830" not in metadata_text:
+    # PNOA serves each tile in its own UTM zone: Mairena/Tomares (west of
+    # -6 degrees) arrive as EPSG:25829 and must be reprojected to the
+    # EPSG:25830 grid SOLARIS consumes. Accept only those two CRS.
+    if "25830" in metadata_text:
+        source_crs = "EPSG:25830"
+    elif "25829" in metadata_text:
+        source_crs = "EPSG:25829"
+    else:
         raise RuntimeError(
-            "El LAZ no declara EPSG:25830 en sus metadatos. "
-            "No se reproyectará silenciosamente: verifica el CRS del bloque PNOA."
+            "El LAZ no declara EPSG:25829 ni EPSG:25830 en sus metadatos. "
+            "Verifica el CRS del bloque PNOA antes de procesarlo."
         )
+    info["_solaris_source_crs"] = source_crs
     return bounds, info
+
+
+def transform_bounds_to_25830(bounds, source_crs):
+    if source_crs == CRS:
+        return bounds
+    try:
+        from osgeo import osr
+    except ImportError as exc:
+        raise RuntimeError("Se necesita GDAL (osgeo) para reproyectar los límites H29 a H30.") from exc
+    source = osr.SpatialReference(); source.ImportFromEPSG(int(source_crs.split(":")[1]))
+    target = osr.SpatialReference(); target.ImportFromEPSG(25830)
+    source.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    target.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    transform = osr.CoordinateTransformation(source, target)
+    xs = [bounds["minx"], (bounds["minx"] + bounds["maxx"]) / 2, bounds["maxx"]]
+    ys = [bounds["miny"], (bounds["miny"] + bounds["maxy"]) / 2, bounds["maxy"]]
+    points = [transform.TransformPoint(x, y) for x in xs for y in ys]
+    return {
+        "minx": min(point[0] for point in points),
+        "miny": min(point[1] for point in points),
+        "maxx": max(point[0] for point in points),
+        "maxy": max(point[1] for point in points),
+    }
 
 
 def snap_bounds(bounds: dict[str, float]) -> dict[str, float]:
@@ -125,15 +156,22 @@ def pdal_pipeline(
     classification_limits: str,
     output_type: str,
     window_size: int,
+    source_crs: str = CRS,
 ) -> None:
     bounds_arg = (
         f"([{bounds['minx']:.2f},{bounds['maxx']:.2f}],"
         f"[{bounds['miny']:.2f},{bounds['maxy']:.2f}])"
     )
+    stages = [{"type": "readers.las", "filename": str(source)}]
+    if source_crs != CRS:
+        stages.append({
+            "type": "filters.reprojection",
+            "in_srs": source_crs,
+            "out_srs": CRS,
+        })
+    stages.append({"type": "filters.range", "limits": classification_limits})
     pipeline = {
-        "pipeline": [
-            {"type": "readers.las", "filename": str(source)},
-            {"type": "filters.range", "limits": classification_limits},
+        "pipeline": stages + [
             {
                 "type": "writers.gdal",
                 "filename": str(output),
@@ -142,6 +180,7 @@ def pdal_pipeline(
                 "resolution": RESOLUTION,
                 "radius": 0.75,
                 "output_type": output_type,
+                "data_type": "float",
                 "nodata": NODATA,
                 "bounds": bounds_arg,
                 "window_size": window_size,
@@ -236,11 +275,12 @@ def main() -> int:
     public_base = args.public_base_url.rstrip("/")
 
     source_bounds, source_info = inspect_source(source)
-    snapped = snap_bounds(source_bounds)
+    source_crs = source_info.get("_solaris_source_crs", CRS)
+    snapped = snap_bounds(transform_bounds_to_25830(source_bounds, source_crs))
     source_hash = sha256(source)
     print(f"Tile: {tile_id}")
     print(f"Clasificación declarada: {args.classification}")
-    print(f"CRS: {CRS} · resolución de salida: {RESOLUTION} m")
+    print(f"CRS origen: {source_crs} · CRS salida: {CRS} · resolución de salida: {RESOLUTION} m")
     print(f"SHA-256 LAZ: {source_hash}")
 
     final_paths: dict[str, Path] = {}
@@ -250,7 +290,7 @@ def main() -> int:
         intermediate = temp_dir / f"{tile_id}.{layer}.tif"
         final = output_dir / f"{tile_id}.{layer}.cog.tif"
         print(f"Procesando {layer}: {limits} → {output_type}")
-        pdal_pipeline(source, intermediate, snapped, limits, output_type, window_size)
+        pdal_pipeline(source, intermediate, snapped, limits, output_type, window_size, source_crs)
         run([
             "gdal_translate", "-q", "-of", "COG",
             "-co", "COMPRESS=DEFLATE",
@@ -278,6 +318,8 @@ def main() -> int:
         "acquisitionEnd": args.acquisition_end,
         "sourceFile": source.name,
         "sourceSha256": source_hash,
+        "sourceCrs": source_crs,
+        "cogSha256": {layer: sha256(final_paths[layer]) for layer in LAYERS},
         "urls": urls,
     }
 
