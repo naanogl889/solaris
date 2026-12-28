@@ -3,6 +3,12 @@ export type OpenFreeMapBuildingMetrics = {
   minHeight: number;
 };
 
+function numericAttribute(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim() !== "") return Number(value);
+  return Number.NaN;
+}
+
 /**
  * Validates OpenMapTiles/OpenFreeMap building height attributes.
  * Missing, hidden or implausible records are deliberately omitted instead of
@@ -13,8 +19,8 @@ export function getOpenFreeMapBuildingMetrics(
 ): OpenFreeMapBuildingMetrics | null {
   if (properties.hide_3d === true) return null;
 
-  const height = Number(properties.render_height);
-  const minHeight = Number(properties.render_min_height);
+  const height = numericAttribute(properties.render_height);
+  const minHeight = numericAttribute(properties.render_min_height);
 
   if (
     !Number.isFinite(height) ||
