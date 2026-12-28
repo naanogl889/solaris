@@ -32,6 +32,20 @@ import {
 
 const SEVILLE = { lng: -5.9915, lat: 37.3886 };
 const EMPTY_GEOJSON: FeatureCollection = EMPTY_FEATURES;
+const FIELD_OBSERVATIONS_KEY = "solaris-field-observations-v1";
+
+type FieldObservation = {
+  observedAt: string;
+  longitude: number;
+  latitude: number;
+  observedDirectSun: boolean;
+  predictedDirectSun: boolean;
+  vegetationPotential: boolean;
+  predictionSource: string;
+  resolutionMeters: number;
+  solarElevationDegrees: number;
+  solarAzimuthDegrees: number;
+};
 
 function minutesFromClock(value: string): number {
   const parts = value.split(":").map(Number);
@@ -198,6 +212,9 @@ export default function SolarisExperience() {
   const [dataUpdated, setDataUpdated] = useState(false);
   const [shadowComponentCount, setShadowComponentCount] = useState(0);
   const [selectedPoint, setSelectedPoint] = useState<{ lng: number; lat: number } | null>(null);
+  const [fieldObservations, setFieldObservations] = useState<FieldObservation[]>([]);
+  const [recordingFieldObservation, setRecordingFieldObservation] = useState(false);
+  const [fieldObservationMessage, setFieldObservationMessage] = useState("");
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [drawingArea, setDrawingArea] = useState(false);
   const drawingAreaRef = useRef(false);
@@ -259,6 +276,20 @@ export default function SolarisExperience() {
 
   useEffect(() => {
     setMounted(true);
+    try {
+      const stored = window.localStorage.getItem(FIELD_OBSERVATIONS_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored) as FieldObservation[];
+        if (Array.isArray(parsed)) setFieldObservations(parsed.filter((item) =>
+          item && typeof item.observedAt === "string" &&
+          Number.isFinite(item.longitude) && Number.isFinite(item.latitude) &&
+          typeof item.observedDirectSun === "boolean" &&
+          typeof item.predictedDirectSun === "boolean"
+        ));
+      }
+    } catch {
+      // A malformed local observation file must not prevent the map starting.
+    }
   }, []);
 
   useEffect(() => {
@@ -778,6 +809,101 @@ export default function SolarisExperience() {
     }
   }, [terrainOverlay, lidarOverlay]);
 
+  const recordFieldObservation = async (observedDirectSun: boolean) => {
+    if (!selectedPoint || recordingFieldObservation) return;
+    if (selectedPointShade?.title === "Dentro de un edificio") {
+      setFieldObservationMessage("Selecciona un punto de suelo, no la huella de un edificio.");
+      return;
+    }
+    setRecordingFieldObservation(true);
+    setFieldObservationMessage("Contrastando el punto con la superficie LiDAR NPC02…");
+    try {
+      const response = await fetch("/api/lidar/check-point", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          longitude: selectedPoint.lng,
+          latitude: selectedPoint.lat
+        }),
+        signal: AbortSignal.timeout(30000)
+      });
+      const payload = await response.json() as {
+        predictedDirectSun?: boolean;
+        vegetationPotential?: boolean;
+        observedAt?: string;
+        source?: string;
+        resolutionMeters?: number;
+        solarElevationDegrees?: number;
+        solarAzimuthDegrees?: number;
+        error?: string;
+      };
+      if (!response.ok || typeof payload.predictedDirectSun !== "boolean") {
+        throw new Error(payload.error || "No hay cobertura NPC02 continua suficiente para validar este punto.");
+      }
+      const observation: FieldObservation = {
+        observedAt: payload.observedAt || new Date().toISOString(),
+        longitude: selectedPoint.lng,
+        latitude: selectedPoint.lat,
+        observedDirectSun,
+        predictedDirectSun: payload.predictedDirectSun,
+        vegetationPotential: payload.vegetationPotential === true,
+        predictionSource: payload.source || "PNOA-LiDAR NPC02",
+        resolutionMeters: payload.resolutionMeters || 0.5,
+        solarElevationDegrees: payload.solarElevationDegrees ?? 0,
+        solarAzimuthDegrees: payload.solarAzimuthDegrees ?? 0
+      };
+      setFieldObservations((current) => {
+        const next = [...current, observation].slice(-2000);
+        try {
+          window.localStorage.setItem(FIELD_OBSERVATIONS_KEY, JSON.stringify(next));
+        } catch {
+          setFieldObservationMessage("Observación calculada, pero el navegador no ha podido guardarla localmente.");
+        }
+        return next;
+      });
+      setFieldObservationMessage(
+        observation.observedDirectSun === observation.predictedDirectSun
+          ? "Coincide: observación y predicción indican " + (observedDirectSun ? "sol directo." : "sombra de edificios.")
+          : "No coincide: observación y predicción son distintas. Se ha guardado para el análisis de errores."
+      );
+    } catch (error) {
+      setFieldObservationMessage(error instanceof Error ? error.message : "No se pudo registrar la observación.");
+    } finally {
+      setRecordingFieldObservation(false);
+    }
+  };
+
+  const exportFieldObservations = () => {
+    if (!fieldObservations.length) return;
+    const columns = [
+      "observed_at", "longitude", "latitude", "observed_direct_sun",
+      "predicted_direct_sun", "prediction_source", "resolution_m",
+      "solar_elevation_degrees", "solar_azimuth_degrees", "vegetation_potential"
+    ];
+    const quote = (value: string | number | boolean) =>
+      '"' + String(value).replace(/"/g, '""') + '"';
+    const rows = fieldObservations.map((item) => [
+      item.observedAt, item.longitude, item.latitude,
+      item.observedDirectSun, item.predictedDirectSun, item.predictionSource,
+      item.resolutionMeters, item.solarElevationDegrees, item.solarAzimuthDegrees,
+      item.vegetationPotential
+    ].map(quote).join(","));
+    const blob = new Blob(["\\ufeff" + [columns.join(","), ...rows].join("\\n")], {
+      type: "text/csv;charset=utf-8"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "solaris-observaciones-campo.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const fieldObservationAccuracy = fieldObservations.length
+    ? fieldObservations.filter((item) => item.observedDirectSun === item.predictedDirectSun).length /
+      fieldObservations.length * 100
+    : 0;
+
   const startAreaDrawing = () => {
     areaAnalysisRevisionRef.current += 1;
     setSelectedPoint(null);
@@ -1248,6 +1374,23 @@ export default function SolarisExperience() {
                 <span className="point-coordinates">
                   {selectedPoint.lat.toFixed(5)} · {selectedPoint.lng.toFixed(5)}
                 </span>
+                {selectedPointShade.title !== "Dentro de un edificio" && (
+                  <div className="field-observation">
+                    <strong>CONTRASTAR CON EL SOL REAL · AHORA</strong>
+                    <div className="field-observation-actions">
+                      <button type="button" onClick={() => recordFieldObservation(true)} disabled={recordingFieldObservation}>Veo sol</button>
+                      <button type="button" onClick={() => recordFieldObservation(false)} disabled={recordingFieldObservation}>Veo sombra</button>
+                    </div>
+                    {fieldObservationMessage && <p role="status">{fieldObservationMessage}</p>}
+                    {fieldObservations.length > 0 && (
+                      <div className="field-observation-summary">
+                        <span>{fieldObservations.length} contrastes guardados · {fieldObservationAccuracy.toFixed(0)}% de coincidencia</span>
+                        <button type="button" onClick={exportFieldObservations}>Exportar CSV</button>
+                      </div>
+                    )}
+                    <small>Las observaciones se guardan en este navegador. La coincidencia es orientativa hasta reunir suficientes medidas en condiciones comparables.</small>
+                  </div>
+                )}
               </>
             ) : (
               <p>Haz clic en cualquier lugar del mapa para estimar si recibe sol directo o sombra de edificios.</p>
