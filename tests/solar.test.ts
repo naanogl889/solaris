@@ -175,6 +175,29 @@ describe("solar position and shadow geometry", () => {
     assert.ok(Math.abs((shadowMaxX - buildingMaxX) - 12) < 0.1, "45° elevation and 12 m height produce a 12 m shadow");
   });
 
+  it("starts a raised building shadow at min_height rather than its ground footprint", () => {
+    const raised: BuildingFeature = {
+      ...sampleBuilding,
+      properties: { height: 12, minHeight: 3, heightSource: "tag" }
+    };
+    const metrics: SolarMetrics = {
+      elevation: 45, azimuth: 270, sunrise: null, solarNoon: null, sunset: null,
+      shadowBearing: 90, maximumElevation: 76
+    };
+    const swept = makeShadowSweepCollection([raised], metrics);
+    const points = swept.features.flatMap((feature) => feature.geometry.coordinates[0]);
+    const latitude = 37.38805;
+    const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
+    const x = (longitude: number) => (longitude + 5.9920) * metresPerDegreeLng;
+    const minX = Math.min(...points.map((point) => x(point[0])));
+    const maxX = Math.max(...points.map((point) => x(point[0])));
+    const buildingMinX = x(-5.9920);
+    const buildingMaxX = x(-5.9919);
+    assert.ok(Math.abs((minX - buildingMinX) - 3) < 0.1);
+    assert.ok(Math.abs((maxX - buildingMaxX) - 12) < 0.1);
+    assert.equal(swept.features[0].properties.minHeight, 3);
+  });
+
   it("projects shadows in all four cardinal bearings without swapping east and north", () => {
     const latitude = 37.38805;
     const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
@@ -444,6 +467,23 @@ describe("solar position and shadow geometry", () => {
       (maxX - buildingMaxX) * metresPerDegreeLng
     );
     assert.ok(length <= 1800.1);
+  });
+
+  it("applies the same 1.8 km cap to the swept shadow layer used by the map", () => {
+    const tallBuilding: BuildingFeature = {
+      ...sampleBuilding,
+      properties: { height: 300, heightSource: "tag" }
+    };
+    const veryLowSun: SolarMetrics = {
+      elevation: 0.1, azimuth: 90, sunrise: null, solarNoon: null, sunset: null,
+      shadowBearing: 270, maximumElevation: 76
+    };
+    const swept = makeShadowSweepCollection([tallBuilding], veryLowSun);
+    const points = swept.features.flatMap((feature) => feature.geometry.coordinates[0]);
+    const metresPerDegreeLng = 111320 * Math.cos(37.38805 * Math.PI / 180);
+    const buildingMinX = Math.min(...tallBuilding.geometry.coordinates[0].map((point) => point[0]));
+    const shadowMinX = Math.min(...points.map((point) => point[0]));
+    assert.ok((buildingMinX - shadowMinX) * metresPerDegreeLng <= 1800.1);
   });
 
   it("preprojects area buildings and ray-casts against the real vertical interval", () => {
