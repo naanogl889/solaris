@@ -258,7 +258,10 @@ export default function SolarisExperience() {
 
         const map = new maplibre.Map({
           container: mapContainerRef.current,
-          style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+          // Use the same OpenFreeMap/OpenMapTiles data source for the
+          // Positron basemap and the 3D building layer. Mixing independent
+          // CARTO and OpenFreeMap footprints caused doubled/misaligned edges.
+          style: "https://tiles.openfreemap.org/styles/positron",
           center: [SEVILLE.lng, SEVILLE.lat],
           zoom: 16.2,
           pitch: 45,
@@ -290,14 +293,8 @@ export default function SolarisExperience() {
           });
 
           map.addSource("solaris-buildings", { type: "geojson", data: EMPTY_GEOJSON as never });
-          // Live vector tiles draw the 3D building layer immediately without
-          // waiting for an Overpass query. Overpass remains a background source
-          // for detailed local shadow geometry and point-level checks.
-          map.addSource("solaris-openfreemap", {
-            type: "vector",
-            url: "https://tiles.openfreemap.org/planet",
-            attribution: "© OpenStreetMap contributors"
-          });
+          // The Positron style already declares the "openmaptiles" vector
+          // source. Reuse it for 3D buildings to keep all footprints aligned.
           const shadowCanvas = document.createElement("canvas");
           shadowCanvas.width = 1024;
           shadowCanvas.height = 1024;
@@ -334,7 +331,7 @@ export default function SolarisExperience() {
           map.addLayer({
             id: "solaris-buildings-3d-live",
             type: "fill-extrusion",
-            source: "solaris-openfreemap",
+            source: "openmaptiles",
             "source-layer": "building",
             minzoom: 15,
             // Follow OpenMapTiles' 3D rules: do not draw outlines hidden by
@@ -381,7 +378,7 @@ export default function SolarisExperience() {
 
           map.on("sourcedata", (event) => {
             if (
-              event.sourceId === "solaris-openfreemap" &&
+              event.sourceId === "openmaptiles" &&
               event.isSourceLoaded &&
               !disposed
             ) {
