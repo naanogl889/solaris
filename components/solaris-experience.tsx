@@ -856,13 +856,15 @@ export default function SolarisExperience() {
         surface
       );
       setAreaReport(result);
+      const terrainCoverage = result?.terrainCoveragePercent ?? 0;
       const sources = [
-        surface ? "IGN/CNIG · PNOA-LiDAR 1.ª cobertura · MDT/MDS 5 m" : "Terreno LiDAR no disponible",
+        terrainCoverage > 0
+          ? "IGN/CNIG · PNOA-LiDAR primera cobertura · MDT/MDS 5 m"
+          : "Sin celdas LiDAR válidas en esta zona",
         usedLocalBuildings ? analysisBuildings.length.toLocaleString("es-ES") + " edificios OSM del entorno" : "edificios OSM ya cargados"
       ];
-      const terrainCoverage = result?.terrainCoveragePercent ?? 0;
       setAreaSourceLabel(sources.join(" · ") + (terrainCoverage > 0
-        ? " · cobertura LiDAR " + Math.round(terrainCoverage) + "%"
+        ? " · cobertura " + Math.round(terrainCoverage) + "%"
         : ""));
       setAreaStatus(result
         ? ""
