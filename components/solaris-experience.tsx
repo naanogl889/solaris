@@ -10,7 +10,8 @@ import {
   OPENFREEMAP_VECTOR_SOURCE_ID,
   OPENFREEMAP_2D_BUILDING_LAYER_ID,
   OPENFREEMAP_2D_BUILDING_MIN_ZOOM,
-  OPENFREEMAP_2D_BUILDING_MAX_ZOOM
+  OPENFREEMAP_2D_BUILDING_MAX_ZOOM,
+  getOpenFreeMapBuildingMetrics
 } from "@/lib/openfreemap-buildings";
 import {
   EMPTY_FEATURES,
@@ -92,6 +93,76 @@ function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureColl
   return { type: "FeatureCollection", features };
 }
 
+type VectorBuildingFeature = {
+  id?: number | string;
+  properties?: Record<string, unknown> | null;
+  geometry?: {
+    type?: string;
+    coordinates?: unknown;
+  } | null;
+};
+
+/**
+ * Fallback shadow casters from the same OpenMapTiles building source used by
+ * the visible 3D preview. This keeps shadows available when Overpass is slow
+ * or unavailable; querySourceFeatures only sees tiles already loaded by map.
+ */
+function vectorTileBuildingsToGeoJSON(features: VectorBuildingFeature[]): FeatureCollection {
+  const result: BuildingFeature[] = [];
+
+  for (const feature of features) {
+    const properties = feature.properties || {};
+    const metrics = getOpenFreeMapBuildingMetrics(properties);
+    if (!metrics || !feature.geometry) continue;
+
+    const geometry = feature.geometry;
+    const polygons = geometry.type === "Polygon"
+      ? [geometry.coordinates]
+      : geometry.type === "MultiPolygon" && Array.isArray(geometry.coordinates)
+        ? geometry.coordinates
+        : [];
+
+    for (const polygonValue of polygons) {
+      if (!Array.isArray(polygonValue) || !Array.isArray(polygonValue[0])) continue;
+      const ring = (polygonValue[0] as unknown[])
+        .filter((point): point is number[] =>
+          Array.isArray(point) && point.length >= 2 &&
+          typeof point[0] === "number" && Number.isFinite(point[0]) &&
+          typeof point[1] === "number" && Number.isFinite(point[1])
+        )
+        .map((point) => [point[0], point[1]]);
+
+      if (ring.length < 4) continue;
+      const first = ring[0];
+      const last = ring[ring.length - 1];
+      if (first[0] !== last[0] || first[1] !== last[1]) ring.push([...first]);
+
+      result.push({
+        type: "Feature",
+        properties: {
+          height: metrics.height,
+          heightSource: "tag",
+          name: typeof properties.name === "string" ? properties.name : undefined
+        },
+        geometry: { type: "Polygon", coordinates: [ring] }
+      });
+    }
+  }
+
+  return { type: "FeatureCollection", features: result };
+}
+
+function getVisibleVectorTileBuildings(map: MapLibreMap): FeatureCollection {
+  try {
+    const features = map.querySourceFeatures(OPENFREEMAP_VECTOR_SOURCE_ID, {
+      sourceLayer: "building"
+    }) as unknown as VectorBuildingFeature[];
+    return vectorTileBuildingsToGeoJSON(features);
+  } catch {
+    return EMPTY_GEOJSON;
+  }
+}
+
 export default function SolarisExperience() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -111,6 +182,7 @@ export default function SolarisExperience() {
   const [placeName, setPlaceName] = useState("Sevilla, España");
   const [selectedLocation, setSelectedLocation] = useState(SEVILLE);
   const [dataUpdated, setDataUpdated] = useState(false);
+  const [shadowComponentCount, setShadowComponentCount] = useState(0);
   const [selectedPoint, setSelectedPoint] = useState<{ lng: number; lat: number } | null>(null);
 
   const heightQuality = useMemo(
@@ -306,6 +378,7 @@ export default function SolarisExperience() {
               5000
             );
             shadowSource.setData(shadowGeometry as never);
+            setShadowComponentCount(shadowGeometry.features.length);
             map.triggerRepaint();
           };
           redrawShadowRasterRef.current = redrawShadowRaster;
@@ -416,25 +489,37 @@ export default function SolarisExperience() {
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(collection as never);
               if (collection.features.length) {
                 setBuildingDisplayMode("detail");
+                setDataUpdated(true);
+                setMapMessage(
+                  collection.features.length.toLocaleString("es-ES") + " edificios detallados · OpenStreetMap"
+                );
               } else {
+                const vectorFallback = getVisibleVectorTileBuildings(map);
+                buildingsRef.current = vectorFallback.features;
+                setBuildings(vectorFallback.features);
                 setBuildingDisplayMode("preview");
+                setDataUpdated(vectorFallback.features.length > 0);
+                setMapMessage(
+                  vectorFallback.features.length
+                    ? vectorFallback.features.length.toLocaleString("es-ES") + " edificios del mapa vectorial · sombras disponibles sin Overpass"
+                    : "No se han encontrado edificios con altura válida en las teselas cargadas."
+                );
               }
               redrawShadowRasterRef.current?.();
-              setMapMessage(
-                collection.features.length
-                  ? collection.features.length.toLocaleString("es-ES") + " edificios 3D detallados · OSM"
-                  : "Vista vectorial 3D activa; no hay geometrías detalladas para esta zona."
-              );
-              setDataUpdated(collection.features.length > 0);
             } catch {
               if (disposed || currentRequest !== requestSequence) return;
-              buildingsRef.current = [];
-              setBuildings([]);
-              setDataUpdated(false);
-              setBuildingDisplayMode("preview");
               (map.getSource("solaris-buildings") as GeoJSONSource).setData(EMPTY_GEOJSON as never);
+              const vectorFallback = getVisibleVectorTileBuildings(map);
+              buildingsRef.current = vectorFallback.features;
+              setBuildings(vectorFallback.features);
+              setDataUpdated(vectorFallback.features.length > 0);
+              setBuildingDisplayMode("preview");
               redrawShadowRasterRef.current?.();
-              setMapMessage("No se han podido cargar los detalles OSM. Se mantiene la vista vectorial 3D.");
+              setMapMessage(
+                vectorFallback.features.length
+                  ? vectorFallback.features.length.toLocaleString("es-ES") + " edificios del mapa vectorial · sombras de respaldo"
+                  : "Overpass no responde y aún no hay edificios con altura válida en las teselas cargadas."
+              );
             } finally {
               if (!disposed && currentRequest === requestSequence) setLoadingBuildings(false);
             }
@@ -787,7 +872,17 @@ export default function SolarisExperience() {
           </div>
           <div className="map-bottom-left">
             <span className="map-scale-line" />
-            <span>VISTA 3D · {loadingBuildings ? "ACTUALIZANDO SOMBRAS" : (dataUpdated ? "SOMBRAS DETALLADAS" : "EDIFICIOS 3D VECTORIALES")}</span>
+            <span>
+              {solar.elevation <= 0
+                ? "NOCHE · SIN SOMBRAS SOLARES"
+                : solar.elevation <= 2
+                  ? "SOL RASANTE · SOMBRAS EXTREMAS"
+                  : shadowComponentCount > 0
+                    ? `SOMBRAS ACTIVAS · ${shadowComponentCount.toLocaleString("es-ES")} PIEZAS`
+                    : loadingBuildings
+                      ? "CALCULANDO SOMBRAS…"
+                      : "SIN GEOMETRÍAS DE SOMBRA"}
+            </span>
           </div>
           <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap</div>
         </div>
