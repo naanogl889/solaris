@@ -234,7 +234,7 @@ export default function SolarisExperience() {
     if (!selectedPoint) return null;
     if (solar.elevation <= -6) return { title: "Noche", detail: "El Sol está bajo el horizonte y no hay luz solar directa." };
     if (solar.elevation <= 0) return { title: "Crepúsculo", detail: "El Sol está justo bajo el horizonte; ya no hay luz solar directa." };
-    if (solar.elevation <= 2) return { title: "Sol rasante", detail: "Las sombras son muy largas y el modelo no evalúa este ángulo." };
+    if (solar.elevation <= 2) return { title: "Sol rasante", detail: "El modelo calcula estas sombras largas con una distancia máxima de 5 km para evitar extensiones infinitas." };
     if (loadingBuildings) return { title: "Actualizando datos", detail: "Estamos cargando los edificios que pueden proyectar sombra sobre esta vista." };
     if (!dataUpdated || !buildings.length) return { title: "Sin datos suficientes", detail: "Todavía no hay edificios cargados para esta zona." };
     if (isPointInsideBuildingFootprint(selectedPoint.lng, selectedPoint.lat, buildings)) {
@@ -244,7 +244,7 @@ export default function SolarisExperience() {
       ? { title: "Sombra estimada", detail: "El rayo solar hacia este punto intersecta la huella de un edificio por debajo de su altura." }
       : { title: "Sol directo estimado", detail: "No se detecta un edificio que bloquee el rayo solar hacia este punto." };
   }, [selectedPoint, solar, loadingBuildings, dataUpdated, buildings]);
-  const solarFetchBucket = `${Math.round(solar.azimuth / 20)}:${Math.floor(solar.elevation / 5)}`;
+  const solarFetchBucket = `${Math.round(solar.azimuth / 10)}:${Math.round(solar.elevation * 2)}`;
   const sliderMinutes = minutesFromClock(time);
 
   useEffect(() => {
@@ -432,9 +432,9 @@ export default function SolarisExperience() {
             const currentSolar = solarRef.current;
             const elevation = currentSolar?.elevation ?? -1;
             const azimuth = currentSolar?.azimuth ?? 180;
-            const elevationRadians = Math.max(2.1, elevation) * Math.PI / 180;
-            const shadowReach = elevation > 2
-              ? Math.min(3500, Math.max(300, 120 / Math.tan(elevationRadians)))
+            const elevationRadians = Math.max(0.1, elevation) * Math.PI / 180;
+            const shadowReach = elevation > 0
+              ? Math.min(5000, Math.max(300, 120 / Math.tan(elevationRadians)))
               : 300;
 
             const angularDifference = (a: number, b: number) => {
