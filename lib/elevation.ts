@@ -10,11 +10,11 @@ export type ElevationGrid = {
 
 /** Parse the six-line ESRI ASCII Grid header and its row-major values. */
 export function parseArcGrid(input: string): ElevationGrid {
-  const lines = input.replace(/^\\uFEFF/, "").trim().split(/\\r?\\n/);
+  const lines = input.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   const header = new Map<string, number>();
   let dataStart = 0;
   for (let i = 0; i < Math.min(lines.length, 12); i += 1) {
-    const parts = lines[i].trim().split(/[\\s=]+/);
+    const parts = lines[i].trim().split(/[\s=]+/);
     const key = parts[0]?.toLowerCase();
     const value = Number(parts[parts.length - 1]);
     if (key && ["ncols", "nrows", "xllcorner", "xllcenter", "yllcorner", "yllcenter", "cellsize", "nodata_value"].includes(key) && Number.isFinite(value)) {
@@ -33,7 +33,7 @@ export function parseArcGrid(input: string): ElevationGrid {
   if (!ncols || !nrows || !cellsize || xllcorner === undefined || yllcorner === undefined || ncols < 2 || nrows < 2 || ncols > 400 || nrows > 400 || cellsize <= 0) {
     throw new Error("La respuesta del servicio de elevación no contiene una cabecera ArcGrid válida.");
   }
-  const values = lines.slice(dataStart).flatMap((line) => line.trim().split(/[\\s,]+/)).filter(Boolean).map(Number);
+  const values = lines.slice(dataStart).flatMap((line) => line.trim().split(/[\s,]+/)).filter(Boolean).map(Number);
   if (values.length !== ncols * nrows || values.some((value) => !Number.isFinite(value))) {
     throw new Error("La malla de elevación está incompleta o contiene valores no numéricos.");
   }
