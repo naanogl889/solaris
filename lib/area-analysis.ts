@@ -1,7 +1,7 @@
 import {
   createLocalBuildingShadowIndex,
   getSolarMetrics,
-  isLocalPointInBuildingFootprint,
+  isLocalPointInsideBuildingFootprint,
   isLocalPointInBuildingShadow,
   type BuildingFeature
 } from "@/lib/solar";

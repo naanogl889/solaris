@@ -32,9 +32,10 @@ describe("OSM building height parsing", () => {
   });
 
   it("uses explicit height first, then whole levels at three metres per floor", () => {
-    assert.deepEqual(parseOsmBuildingHeights({ height: "12 ft", "building:levels": "5" }), {
-      height: 3.6576, minHeight: 0, heightSource: "tag"
-    });
+    const explicit = parseOsmBuildingHeights({ height: "12 ft", "building:levels": "5" });
+    assert.ok(Math.abs(explicit.height - 3.6576) < 1e-10);
+    assert.equal(explicit.minHeight, 0);
+    assert.equal(explicit.heightSource, "tag");
     assert.deepEqual(parseOsmBuildingHeights({ "building:levels": "4" }), {
       height: 12, minHeight: 0, heightSource: "levels"
     });

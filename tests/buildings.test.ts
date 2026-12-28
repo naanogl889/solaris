@@ -98,7 +98,7 @@ describe("OpenFreeMap 3D building attributes", () => {
         render_min_height: 3,
         hide_3d: false
       }),
-      { height: 18, minHeight: 3 }
+      { height: 18, minHeight: 3, heightSource: "vector" }
     );
   });
 
@@ -108,7 +108,7 @@ describe("OpenFreeMap 3D building attributes", () => {
         render_height: "12",
         render_min_height: "0"
       }),
-      { height: 12, minHeight: 0 }
+      { height: 12, minHeight: 0, heightSource: "vector" }
     );
   });
 
