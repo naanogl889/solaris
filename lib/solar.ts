@@ -335,6 +335,33 @@ function convexHull(points: number[][]): number[][] {
  * the convex hull is conservative for concave footprints.
  */
 /**
+ * Returns a closed GeoJSON exterior ring in the right-hand-rule orientation.
+ * Separate swept shadow components must all keep the same winding; otherwise
+ * vector-tile polygon classification can mistake some components for holes.
+ */
+function closeCounterClockwiseRing(points: number[][]): number[][] {
+  const ring = points.map((point) => [...point]);
+  if (
+    ring.length > 1 &&
+    ring[0][0] === ring[ring.length - 1][0] &&
+    ring[0][1] === ring[ring.length - 1][1]
+  ) {
+    ring.pop();
+  }
+  if (ring.length < 3) return [];
+
+  let twiceArea = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const next = (i + 1) % ring.length;
+    twiceArea += ring[i][0] * ring[next][1] - ring[next][0] * ring[i][1];
+  }
+  if (twiceArea < 0) ring.reverse();
+
+  ring.push([...ring[0]]);
+  return ring;
+}
+
+/**
  * Builds a concavity-preserving swept shadow mask. Each polygon is one
  * component of the Minkowski sum of a building footprint and the horizontal
  * shadow segment: the original cap, translated cap, and one swept quad for
@@ -399,11 +426,10 @@ export function makeShadowSweepCollection(
 
     for (const polygon of polygons) {
       if (polygon.length < 3) continue;
-      const closed = polygon.map((point) => [...point]);
-      closed.push([...closed[0]]);
+      const closed = closeCounterClockwiseRing(polygon);
+      if (closed.length < 4) continue;
       result.push({
         type: "Feature",
-        id: building.id,
         properties: {
           height: buildingHeight,
           heightSource: building.properties.heightSource,
