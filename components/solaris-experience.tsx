@@ -535,6 +535,30 @@ export default function SolarisExperience() {
             redrawShadowRaster();
             void loadBuildings(false);
           });
+          map.on("idle", () => {
+            // The first Overpass request can finish before vector tiles have
+            // populated their source cache. Retry the free vector fallback once
+            // the map is idle, so visible 3D buildings do not remain shadowless.
+            if (
+              disposed ||
+              buildingsRef.current.length > 0 ||
+              map.getZoom() < 14.1 ||
+              (solarRef.current?.elevation ?? -1) <= 2
+            ) return;
+
+            const vectorFallback = getVisibleVectorTileBuildings(map);
+            if (!vectorFallback.features.length) return;
+
+            buildingsRef.current = vectorFallback.features;
+            setBuildings(vectorFallback.features);
+            setDataUpdated(true);
+            setBuildingDisplayMode("preview");
+            redrawShadowRaster();
+            setMapMessage(
+              vectorFallback.features.length.toLocaleString("es-ES") +
+              " edificios vectoriales cargados · sombras calculadas"
+            );
+          });
         });
 
         map.on("error", (event) => {
