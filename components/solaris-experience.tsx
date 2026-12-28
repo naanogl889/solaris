@@ -320,21 +320,10 @@ export default function SolarisExperience() {
             source: "solaris-shadows",
             paint: {
               "fill-color": "#263c4b",
-              "fill-opacity": 0.62,
+              "fill-opacity": 0.72,
               "fill-antialias": true
             }
           }, firstSymbolLayer);
-          map.addLayer({
-            id: "solaris-shadows-outline",
-            type: "line",
-            source: "solaris-shadows",
-            paint: {
-              "line-color": "#172d3a",
-              "line-opacity": 0.22,
-              "line-width": 0.55
-            }
-          }, firstSymbolLayer);
-
           // Positron includes a 2D building fill. Stop it where the 3D layer
           // starts, otherwise the two independent representations overlap.
           if (map.getLayer(OPENFREEMAP_2D_BUILDING_LAYER_ID)) {
@@ -897,15 +886,17 @@ export default function SolarisExperience() {
           <div className="map-bottom-left">
             <span className="map-scale-line" />
             <span>
-              {solar.elevation <= 0
+              {solarPhase === "night"
                 ? "NOCHE · SIN SOMBRAS SOLARES"
-                : solar.elevation <= 2
-                  ? "SOL RASANTE · SOMBRAS EXTREMAS"
-                  : shadowComponentCount > 0
-                    ? `SOMBRAS ACTIVAS · ${shadowComponentCount.toLocaleString("es-ES")} PIEZAS`
-                    : loadingBuildings
-                      ? "CALCULANDO SOMBRAS…"
-                      : "SIN GEOMETRÍAS DE SOMBRA"}
+                : solarPhase === "twilight"
+                  ? "CREPÚSCULO · SIN SOL DIRECTO"
+                  : solar.elevation <= 2
+                    ? "SOL RASANTE · SOMBRAS MUY LARGAS"
+                    : shadowComponentCount > 0
+                      ? `SOMBRAS ACTIVAS · ${shadowComponentCount.toLocaleString("es-ES")} PIEZAS`
+                      : loadingBuildings
+                        ? "CALCULANDO SOMBRAS…"
+                        : "SIN GEOMETRÍAS DE SOMBRA"}
             </span>
           </div>
           <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap</div>
