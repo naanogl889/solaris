@@ -33,4 +33,25 @@ describe("IGN elevation grid utilities",()=>{
   const dsm={...dtm,values:new Array(25).fill(0)};
   assert.equal(isSurfaceShadowedAtUtm(17,12,90,30,dtm,dsm,20),null);
  });
+ it("treats a known empty building pixel as clear when the observation mask confirms coverage",()=>{
+  const dtm={ncols:9,nrows:5,xllcorner:0,yllcorner:0,cellsize:0.5,nodata:-9999,values:new Float32Array(45).fill(10)};
+  const buildings={...dtm,values:new Float32Array(45).fill(-9999)};
+  const coverage={...dtm,values:new Float32Array(45).fill(1)};
+  assert.equal(isSurfaceShadowedAtUtm(0.75,1.25,90,30,dtm,buildings,2,coverage),false);
+ });
+ it("does not treat missing NPC02 coverage as an open sky ray",()=>{
+  const dtm={ncols:9,nrows:5,xllcorner:0,yllcorner:0,cellsize:0.5,nodata:-9999,values:new Float32Array(45).fill(10)};
+  const buildings={...dtm,values:new Float32Array(45).fill(-9999)};
+  const coverage={...dtm,values:new Float32Array(45).fill(1)};
+  coverage.values[2*9+5]=-9999;
+  assert.equal(isSurfaceShadowedAtUtm(0.75,1.25,90,30,dtm,buildings,2,coverage),null);
+ });
+ it("detects a half-metre building obstruction at native NPC02 resolution",()=>{
+  const dtm={ncols:9,nrows:5,xllcorner:0,yllcorner:0,cellsize:0.5,nodata:-9999,values:new Float32Array(45).fill(10)};
+  const vals=new Float32Array(45).fill(-9999);
+  vals[2*9+4]=30;
+  const buildings={...dtm,values:vals};
+  const coverage={...dtm,values:new Float32Array(45).fill(1)};
+  assert.equal(isSurfaceShadowedAtUtm(0.75,1.25,90,30,dtm,buildings,2,coverage),true);
+ });
 });
