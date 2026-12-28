@@ -862,9 +862,11 @@ export default function SolarisExperience() {
         return next;
       });
       setFieldObservationMessage(
-        observation.observedDirectSun === observation.predictedDirectSun
-          ? "Coincide: observación y predicción indican " + (observedDirectSun ? "sol directo." : "sombra de edificios.")
-          : "No coincide: observación y predicción son distintas. Se ha guardado para el análisis de errores."
+        observation.vegetationPotential
+          ? "Registrada con posible oclusión vegetal. Se conserva en el CSV, pero se excluye de la precisión del modelo de edificios."
+          : observation.observedDirectSun === observation.predictedDirectSun
+            ? "Coincide: observación y predicción indican " + (observedDirectSun ? "sol directo." : "sombra de edificios.")
+            : "No coincide: observación y predicción son distintas. Se ha guardado para el análisis de errores."
       );
     } catch (error) {
       setFieldObservationMessage(error instanceof Error ? error.message : "No se pudo registrar la observación.");
@@ -899,9 +901,11 @@ export default function SolarisExperience() {
     URL.revokeObjectURL(url);
   };
 
-  const fieldObservationAccuracy = fieldObservations.length
-    ? fieldObservations.filter((item) => item.observedDirectSun === item.predictedDirectSun).length /
-      fieldObservations.length * 100
+  const fieldObservationsForScore = fieldObservations.filter((item) => !item.vegetationPotential);
+  const excludedVegetationObservations = fieldObservations.length - fieldObservationsForScore.length;
+  const fieldObservationAccuracy = fieldObservationsForScore.length
+    ? fieldObservationsForScore.filter((item) => item.observedDirectSun === item.predictedDirectSun).length /
+      fieldObservationsForScore.length * 100
     : 0;
 
   const startAreaDrawing = () => {
@@ -1384,7 +1388,7 @@ export default function SolarisExperience() {
                     {fieldObservationMessage && <p role="status">{fieldObservationMessage}</p>}
                     {fieldObservations.length > 0 && (
                       <div className="field-observation-summary">
-                        <span>{fieldObservations.length} contrastes guardados · {fieldObservationAccuracy.toFixed(0)}% de coincidencia</span>
+                        <span>{fieldObservationsForScore.length} muestras válidas · {excludedVegetationObservations} excluidas por vegetación · {fieldObservationsForScore.length ? fieldObservationAccuracy.toFixed(0) + "% de coincidencia" : "sin puntuación aún"}</span>
                         <button type="button" onClick={exportFieldObservations}>Exportar CSV</button>
                       </div>
                     )}
