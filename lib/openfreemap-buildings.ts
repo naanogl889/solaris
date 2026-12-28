@@ -37,9 +37,9 @@ export const OPENFREEMAP_BUILDING_LAYER = {
       "interpolate",
       ["linear"],
       ["zoom"],
-      15,
+      OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
       0,
-      16,
+      OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM,
       ["to-number", ["get", "render_min_height"]]
     ],
     "fill-extrusion-opacity": 0.94,
