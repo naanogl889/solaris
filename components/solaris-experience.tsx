@@ -193,8 +193,15 @@ export default function SolarisExperience() {
   const loadBuildingsRef = useRef<((force: boolean) => void) | null>(null);
   const redrawShadowRasterRef = useRef<(() => void) | null>(null);
   const [mounted, setMounted] = useState(false);
-  const [date, setDate] = useState("2026-12-27");
-  const [time, setTime] = useState("13:00");
+  const [initialSelection] = useState(() => {
+    const now = getMadridDateTime();
+    return {
+      date: now.date,
+      time: clockFromMinutes(Math.round(minutesFromClock(now.time) / 5) * 5)
+    };
+  });
+  const [date, setDate] = useState(initialSelection.date);
+  const [time, setTime] = useState(initialSelection.time);
   const [playing, setPlaying] = useState(false);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
@@ -249,10 +256,6 @@ export default function SolarisExperience() {
 
   useEffect(() => {
     setMounted(true);
-    const now = getMadridDateTime();
-    const roundedMinutes = Math.round(minutesFromClock(now.time) / 5) * 5;
-    setDate(now.date);
-    setTime(clockFromMinutes(roundedMinutes));
   }, []);
 
   useEffect(() => {
@@ -719,7 +722,7 @@ export default function SolarisExperience() {
         </div>
         <div className="topbar-right">
           <span className="beta-chip">BETA</span>
-          <span className="topbar-location">ANDALUCÍA, ES</span>
+          <span className="topbar-location">ESPAÑA · EUROPE/MADRID</span>
         </div>
       </header>
 
@@ -727,7 +730,7 @@ export default function SolarisExperience() {
         <div>
           <p className="eyebrow">EL MAPA DEL SOL</p>
           <h1>Encuentra tu <em>rayo de sol.</em></h1>
-          <p className="intro-copy">Explora cómo se mueve la luz entre las calles, plazas y terrazas de la ciudad.</p>
+          <p className="intro-copy">Consulta cómo incide el sol en calles, plazas y espacios urbanos según el lugar, la fecha y la hora.</p>
         </div>
         <div className="intro-meta">
           <span className="live-indicator" />
@@ -829,7 +832,13 @@ export default function SolarisExperience() {
               </button>
             </div>
             <div className="timeline-actions">
-              <button type="button" className={playing ? "play-button is-playing" : "play-button"} onClick={() => setPlaying((value) => !value)}>
+              <button
+                type="button"
+                className={playing ? "play-button is-playing" : "play-button"}
+                onClick={() => setPlaying((value) => !value)}
+                aria-pressed={playing}
+                aria-label={playing ? "Pausar el recorrido solar" : "Reproducir el recorrido solar"}
+              >
                 <span>{playing ? "Ⅱ" : "▶"}</span>
                 {playing ? "Pausar recorrido" : "Ver movimiento del sol"}
               </button>
@@ -878,7 +887,7 @@ export default function SolarisExperience() {
 
           <div className={selectedPoint ? "point-check-card has-result" : "point-check-card"}>
             <div className="point-check-heading">
-              <span className="sun-card-kicker">04 · COMPROBAR UN PUNTO</span>
+              <span className="sun-card-kicker">03 · COMPROBAR UN PUNTO</span>
               {selectedPoint && (
                 <button type="button" className="point-clear" onClick={() => setSelectedPoint(null)} aria-label="Quitar punto seleccionado">×</button>
               )}
@@ -904,7 +913,7 @@ export default function SolarisExperience() {
 
           <div className="panel-legend">
             <div className="section-heading">
-              <span className="section-index">03</span>
+              <span className="section-index">04</span>
               <span>LECTURA DEL MAPA</span>
             </div>
             <div className="legend-row"><span className="legend-swatch legend-shadow" /><span>Sombra proyectada de edificios</span></div>
@@ -915,7 +924,7 @@ export default function SolarisExperience() {
               <div><strong>{heightQuality.levels.toLocaleString("es-ES")}</strong><span>POR PLANTAS</span></div>
               <div><strong>{heightQuality.default.toLocaleString("es-ES")}</strong><span>GENÉRICA</span></div>
             </div>
-            <div className="data-status">
+            <div className="data-status" role="status" aria-live="polite" aria-atomic="true">
               <span className={loadingBuildings ? "status-pulse is-loading" : "status-pulse"} />
               <span>{mapMessage}</span>
             </div>
@@ -928,7 +937,12 @@ export default function SolarisExperience() {
         </aside>
 
         <div className="map-panel">
-          <div ref={mapContainerRef} className="map-canvas" aria-label="Mapa 3D interactivo de Sevilla" />
+          <div
+            ref={mapContainerRef}
+            className="map-canvas"
+            role="application"
+            aria-label="Mapa 3D interactivo. Usa el ratón o los controles de navegación para explorar y selecciona un punto para comprobar la sombra estimada."
+          />
           <div className="map-lighting" style={{ opacity: solarVisual.darkness }} aria-hidden="true" />
           <div className="map-daylight" style={{ opacity: solarVisual.sunlight }} aria-hidden="true" />
           <div className="map-golden-hour" style={{ opacity: solarVisual.warmth }} aria-hidden="true" />
@@ -974,7 +988,7 @@ export default function SolarisExperience() {
           </div>
           <div className="map-date-chip">
             <span className={solarPhase === "night" ? "map-chip-sun is-night" : "map-chip-sun"}>{solarPhase === "night" ? "☾" : "☼"}</span>
-            {mounted ? new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "short", year: "numeric" }).format(selectedDateTime) : "27 dic 2026"}
+            {Number.isFinite(selectedDateTime.getTime()) ? new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "short", year: "numeric" }).format(selectedDateTime) : "—"}
             <span className="chip-divider" />
             {time}
           </div>
