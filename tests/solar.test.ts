@@ -371,7 +371,7 @@ describe("solar position and shadow geometry", () => {
         const next = i + 1;
         twiceArea += ring[i][0] * ring[next][1] - ring[next][0] * ring[i][1];
       }
-      assert.ok(twiceArea >= -1e-14, "every non-degenerate exterior ring must be counter-clockwise");
+      assert.ok(twiceArea > 1e-18, "degenerate rings must be skipped and every remaining exterior ring must be counter-clockwise");
     }
   });
 
