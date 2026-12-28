@@ -58,6 +58,22 @@ describe("Europe/Madrid time handling", () => {
     assert.equal(formatClock(shifted), "03:30");
   });
 
+  it("keeps all solar events on the same Madrid civil day across the spring DST transition", () => {
+    const before = getSolarMetrics(dateTimeInMadrid("2026-03-29", "01:00"), SEVILLE.latitude, SEVILLE.longitude);
+    const after = getSolarMetrics(dateTimeInMadrid("2026-03-29", "12:00"), SEVILLE.latitude, SEVILLE.longitude);
+    assert.equal(before.sunrise?.getTime(), after.sunrise?.getTime());
+    assert.equal(before.solarNoon?.getTime(), after.solarNoon?.getTime());
+    assert.equal(before.sunset?.getTime(), after.sunset?.getTime());
+  });
+
+  it("keeps all solar events on the same Madrid civil day across the autumn DST transition", () => {
+    const before = getSolarMetrics(dateTimeInMadrid("2026-10-25", "01:00"), SEVILLE.latitude, SEVILLE.longitude);
+    const after = getSolarMetrics(dateTimeInMadrid("2026-10-25", "04:00"), SEVILLE.latitude, SEVILLE.longitude);
+    assert.equal(before.sunrise?.getTime(), after.sunrise?.getTime());
+    assert.equal(before.solarNoon?.getTime(), after.solarNoon?.getTime());
+    assert.equal(before.sunset?.getTime(), after.sunset?.getTime());
+  });
+
   it("chooses the first occurrence of an ambiguous autumn clock time", () => {
     const repeated = dateTimeInMadrid("2026-10-25", "02:30");
     assert.equal(repeated.toISOString(), "2026-10-25T00:30:00.000Z");
