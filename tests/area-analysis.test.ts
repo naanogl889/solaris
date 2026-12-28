@@ -21,6 +21,7 @@ describe("area sunlight analysis",()=>{
   assert.equal(result.terrainUsed,true);
   assert.equal(result.terrainSampleCount,result.groundSampleCount);
   assert.equal(result.terrainCoveragePercent,100);
+  assert.ok(result.terrainRayCoveragePercent<100,"a 600 m raster can cover every sample point but not every 400 m solar ray");
  });
  it("lets a complete LiDAR surface ray override an over-conservative OSM height shadow",()=>{
   const centreLng=-5.9920,centreLat=37.3880;
@@ -49,6 +50,7 @@ describe("area sunlight analysis",()=>{
   assert.ok(withoutTerrain.sunlitNowPercent<100,"OSM geometry should conservatively mark at least part of the area shaded");
   assert.equal(withTerrain.sunlitNowPercent,100,"complete, clear LiDAR surface rays override the simplified OSM prism");
   assert.equal(withTerrain.terrainCoveragePercent,100);
+  assert.equal(withTerrain.terrainRayCoveragePercent,100);
  });
  it("rejects self-crossing polygons rather than reporting false exposure",()=>{
   const originLng=-5.9920,originLat=37.3880;
