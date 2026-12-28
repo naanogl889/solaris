@@ -1,3 +1,4 @@
+export const OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 export const OPENFREEMAP_VECTOR_SOURCE_ID = "openmaptiles";
 
 export const OPENFREEMAP_BUILDING_LAYER = {
