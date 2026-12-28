@@ -47,12 +47,39 @@ describe("OSM building height parsing", () => {
     });
   });
 
-  it("rejects fractional levels and uses a consistent five-metre unknown-height fallback", () => {
-    const parsed = parseOsmBuildingHeights({ "building:levels": "1.5" });
-    assert.deepEqual(parsed, {
+  it("rejects fractional levels and uses a conservative type-aware fallback", () => {
+    assert.deepEqual(parseOsmBuildingHeights({ building: "garage" }), {
+      height: 3, minHeight: 0, heightSource: "default"
+    });
+    assert.deepEqual(parseOsmBuildingHeights({ building: "house" }), {
+      height: 4, minHeight: 0, heightSource: "default"
+    });
+    assert.deepEqual(parseOsmBuildingHeights({ building: "warehouse" }), {
+      height: 6, minHeight: 0, heightSource: "default"
+    });
+    assert.deepEqual(parseOsmBuildingHeights({ building: "yes" }), {
       height: DEFAULT_BUILDING_HEIGHT_METERS,
       minHeight: 0,
       heightSource: "default"
+    });
+    assert.deepEqual(parseOsmBuildingHeights({ "building:levels": "1.5" }), {
+      height: DEFAULT_BUILDING_HEIGHT_METERS,
+      minHeight: 0,
+      heightSource: "default"
+    });
+  });
+
+  it("rejects implausible roof additions and caps combined building height", () => {
+    assert.equal(parseOsmHeightMeters("31 m", 0.5, 30), null);
+    assert.deepEqual(parseOsmBuildingHeights({
+      building: "house", "building:levels": "2", "roof:height": "250 m"
+    }), {
+      height: 6, minHeight: 0, heightSource: "levels"
+    });
+    assert.deepEqual(parseOsmBuildingHeights({
+      "building:levels": "100", "roof:height": "30 m"
+    }), {
+      height: 300, minHeight: 0, heightSource: "levels"
     });
   });
 
