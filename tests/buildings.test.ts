@@ -28,6 +28,7 @@ describe("OpenFreeMap 3D building attributes", () => {
     assert.equal(getOpenFreeMapBuildingMetrics({ render_min_height: 0 }), null);
     assert.equal(getOpenFreeMapBuildingMetrics({ render_height: null, render_min_height: 0 }), null);
     assert.equal(getOpenFreeMapBuildingMetrics({ render_height: 12 }), null);
+    assert.equal(getOpenFreeMapBuildingMetrics({ render_height: 12, render_min_height: null }), null);
   });
 
   it("rejects outlines marked hide_3d", () => {
