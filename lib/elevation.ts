@@ -8,20 +8,26 @@ export type ElevationGrid = {
   values: number[];
 };
 
-/** Parse an ESRI ASCII Grid header and its row-major values. */
+/**
+ * Parses the first Arc ASCII Grid part of a WCS response. Some IGN services
+ * wrap the grid in multipart MIME together with projection/auxiliary files.
+ */
 export function parseArcGrid(input: string): ElevationGrid {
   const cleanInput = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
   const lines = cleanInput.split("\n").map((line) => line.endsWith("\r") ? line.slice(0, -1) : line);
+  const gridStart = lines.findIndex((line) => line.trim().toLowerCase().startsWith("ncols "));
+  if (gridStart < 0) throw new Error("La respuesta WCS no contiene una rejilla Arc ASCII.");
+
+  const gridLines = lines.slice(gridStart);
   const header = new Map<string, number>();
   let dataStart = 0;
-
-  for (let i = 0; i < Math.min(lines.length, 12); i += 1) {
-    const parts = lines[i].trim().replaceAll("=", " ").split(" ").filter(Boolean);
+  for (let i = 0; i < Math.min(gridLines.length, 12); i += 1) {
+    const parts = gridLines[i].trim().replaceAll("=", " ").split(" ").filter(Boolean);
     const key = parts[0]?.toLowerCase();
     const value = Number(parts[parts.length - 1]);
     if (
       key &&
-      ["ncols", "nrows", "xllcorner", "xllcenter", "yllcorner", "yllcenter", "cellsize", "nodata_value"].includes(key) &&
+      ["ncols", "nrows", "xllcorner", "xllcenter", "yllcorner", "yllcenter", "cellsize", "dx", "dy", "nodata_value"].includes(key) &&
       Number.isFinite(value)
     ) {
       header.set(key, value);
@@ -33,7 +39,7 @@ export function parseArcGrid(input: string): ElevationGrid {
 
   const ncols = header.get("ncols");
   const nrows = header.get("nrows");
-  const cellsize = header.get("cellsize");
+  const cellsize = header.get("cellsize") ?? header.get("dx") ?? header.get("dy");
   let xllcorner = header.get("xllcorner");
   let yllcorner = header.get("yllcorner");
   if (xllcorner === undefined && header.has("xllcenter")) xllcorner = (header.get("xllcenter") as number) - (cellsize || 0) / 2;
@@ -48,10 +54,23 @@ export function parseArcGrid(input: string): ElevationGrid {
     throw new Error("La respuesta del servicio de elevación no contiene una cabecera ArcGrid válida.");
   }
 
-  const values = lines.slice(dataStart)
-    .flatMap((line) => line.trim().split(" ").filter(Boolean))
-    .map(Number);
-  if (values.length !== ncols * nrows || values.some((value) => !Number.isFinite(value))) {
+  // Read only the raster's ncols*nrows numbers and ignore MIME boundary parts.
+  const values: number[] = [];
+  for (const line of gridLines.slice(dataStart)) {
+    const tokens = line.trim().replaceAll("\t", " ").split(" ").filter(Boolean);
+    if (!tokens.length) continue;
+    const rowValues: number[] = [];
+    for (const token of tokens) {
+      const value = Number(token);
+      if (!Number.isFinite(value)) break;
+      rowValues.push(value);
+    }
+    if (rowValues.length === 0) break;
+    values.push(...rowValues);
+    if (values.length >= ncols * nrows) break;
+  }
+
+  if (values.length !== ncols * nrows) {
     throw new Error("La malla de elevación está incompleta o contiene valores no numéricos.");
   }
 
