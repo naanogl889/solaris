@@ -48,6 +48,38 @@ export const OPENFREEMAP_BUILDING_LAYER = {
   }
 };
 
+export const DETAILED_OSM_BUILDING_LAYER = {
+  id: "solaris-buildings-3d-detail",
+  type: "fill-extrusion",
+  source: "solaris-buildings",
+  minzoom: OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
+  layout: {
+    visibility: "none"
+  },
+  paint: {
+    "fill-extrusion-color": [
+      "match",
+      ["get", "heightSource"],
+      "tag", "#c5c2b9",
+      "levels", "#d0cdc4",
+      "#d9d6ce"
+    ],
+    "fill-extrusion-height": [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      OPENFREEMAP_3D_BUILDING_MIN_ZOOM,
+      0,
+      OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM,
+      ["to-number", ["get", "height"]]
+    ],
+    "fill-extrusion-base": 0,
+    "fill-extrusion-opacity": 0.94,
+    "fill-extrusion-vertical-gradient": true,
+    "fill-extrusion-ambient-occlusion-wall-intensity": 0.24
+  }
+};
+
 export type OpenFreeMapBuildingMetrics = {
   height: number;
   minHeight: number;
