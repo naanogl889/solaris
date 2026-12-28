@@ -83,6 +83,24 @@ describe("OSM building height parsing", () => {
     });
   });
 
+  it("downgrades extreme explicit-height conflicts with floor count but preserves landmark heights", () => {
+    assert.deepEqual(parseOsmBuildingHeights({
+      building: "apartments", height: "90 m", "building:levels": "3"
+    }), {
+      height: 9, minHeight: 0, heightSource: "levels"
+    });
+    assert.deepEqual(parseOsmBuildingHeights({
+      building: "church", height: "60 m", "building:levels": "1"
+    }), {
+      height: 60, minHeight: 0, heightSource: "tag"
+    });
+    assert.deepEqual(parseOsmBuildingHeights({
+      building: "apartments", height: "120 m", "building:levels": "30"
+    }), {
+      height: 120, minHeight: 0, heightSource: "tag"
+    });
+  });
+
   it("preserves sub-half-metre min_height values rather than treating raised structures as ground-level", () => {
     const parsed = parseOsmBuildingHeights({ height: "8 m", min_height: "20 cm" });
     assert.ok(Math.abs(parsed.minHeight - 0.2) < 1e-10);
