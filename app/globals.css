@@ -1265,3 +1265,72 @@ h1 em { color: #8b693f; }
 @media (max-width: 760px) {
   .status-retry { min-height: 34px; padding: 0 11px; font-size: 9px; }
 }
+
+
+/* Local field observations for validating LiDAR against the real environment. */
+.field-observation {
+  margin-top: 12px;
+  padding: 11px;
+  border: 1px solid #dfe7dc;
+  border-radius: 9px;
+  background: #f7faf5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.field-observation > strong {
+  color: #647568;
+  font: 600 7px var(--mono);
+  letter-spacing: .1em;
+}
+.field-observation-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.field-observation-actions button,
+.field-observation-summary button {
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid #d6e0d3;
+  border-radius: 7px;
+  background: #fffefa;
+  color: #3d5a45;
+  font-size: 9px;
+  font-weight: 600;
+}
+.field-observation-actions button:first-child {
+  border-color: #e8d8ba;
+  background: #fbf5e9;
+  color: #8a6537;
+}
+.field-observation-actions button:disabled,
+.field-observation-summary button:disabled { opacity: .5; cursor: wait; }
+.field-observation > p {
+  margin: 0;
+  color: #68796d;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.field-observation > small {
+  color: #879188;
+  font-size: 8px;
+  line-height: 1.5;
+}
+.field-observation-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid #e4ebe1;
+}
+.field-observation-summary span {
+  color: #52695a;
+  font: 8px var(--mono);
+}
+.field-observation-summary button {
+  min-height: 28px;
+  font-size: 8px;
+}
