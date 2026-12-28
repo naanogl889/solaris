@@ -22,7 +22,7 @@ export function parseArcGrid(input: string): ElevationGrid {
   const header = new Map<string, number>();
   let dataStart = 0;
   for (let i = 0; i < Math.min(gridLines.length, 12); i += 1) {
-    const parts = gridLines[i].trim().replaceAll("=", " ").split(" ").filter(Boolean);
+    const parts = gridLines[i].trim().replaceAll("=", " ").replaceAll("\t", " ").split(" ").filter(Boolean);
     const key = parts[0]?.toLowerCase();
     const value = Number(parts[parts.length - 1]);
     if (

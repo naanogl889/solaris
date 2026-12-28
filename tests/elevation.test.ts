@@ -7,7 +7,7 @@ describe("IGN elevation grid utilities",()=>{
   assert.equal(sampleElevation(grid,102,207),10);assert.equal(sampleElevation(grid,112,202),22);assert.equal(sampleElevation(grid,99,202),null);
  });
  it("extracts the first raster from an IGN multipart WCS response",()=>{
-  const grid=parseArcGrid(["--wcs","Content-Type: application/asc","Content-Disposition: INLINE; filename=out.asc","","ncols 2","nrows 2","xllcorner 100","yllcorner 200","cellsize 5","NODATA_value -9999","1 2","3 4","--wcs","Content-Type: application/octet-stream"].join("\\n"));
+  const grid=parseArcGrid(["--wcs","Content-Type: application/asc","Content-Disposition: INLINE; filename=out.asc","","ncols 2","nrows 2","xllcorner 100","yllcorner 200","cellsize 5","NODATA_value -9999","1 2","3 4","--wcs","Content-Type: application/octet-stream"].join("\n"));
   assert.deepEqual(grid.values,[1,2,3,4]);
  });
  it("supports center-based ESRI grid origins",()=>{
