@@ -237,10 +237,16 @@ describe("solar position and shadow geometry", () => {
     const ring = lowSunShadows.features[0].geometry.coordinates[0];
     const latitude = 37.38805;
     const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
-    const shadowLength = Math.max(...ring.map((point) => point[0])) -
-      Math.min(...sampleBuilding.geometry.coordinates[0].map((point) => point[0]));
-    assert.ok(shadowLength * metresPerDegreeLng > 600, "a 12 m building at 1° should cast a shadow over 600 m");
-    assert.ok(shadowLength * metresPerDegreeLng <= 5000, "near-horizon shadows must respect the 5 km safety limit");
+    const buildingRing = sampleBuilding.geometry.coordinates[0];
+    const buildingMinX = Math.min(...buildingRing.map((point) => point[0]));
+    const buildingMaxX = Math.max(...buildingRing.map((point) => point[0]));
+    const shadowMinX = Math.min(...ring.map((point) => point[0]));
+    const shadowMaxX = Math.max(...ring.map((point) => point[0]));
+    const projectedDistance = lowSun.shadowBearing === 270
+      ? buildingMinX - shadowMinX
+      : shadowMaxX - buildingMaxX;
+    assert.ok(projectedDistance * metresPerDegreeLng > 600, "a 12 m building at 1° should cast a shadow over 600 m");
+    assert.ok(projectedDistance * metresPerDegreeLng <= 5000, "near-horizon shadows must respect the 5 km safety limit");
   });
 
   it("places the Sun correctly on a true-north sky dome", () => {
