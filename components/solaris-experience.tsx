@@ -15,6 +15,7 @@ import {
 } from "@/lib/openfreemap-buildings";
 import { analyseAreaSunExposure, getAreaBounds, type AreaExposureSurface } from "@/lib/area-analysis";
 import type { ElevationGrid } from "@/lib/elevation";
+import { MAX_MAP_SHADOW_DISTANCE_METERS, parseOsmBuildingHeights } from "@/lib/building-heights";
 import {
   EMPTY_FEATURES,
   formatClock,
@@ -66,26 +67,6 @@ function applySolarLighting(
   });
 }
 
-type HeightInfo = {
-  height: number;
-  heightSource: "tag" | "levels" | "default";
-};
-
-function parseHeight(tags: Record<string, string>): HeightInfo {
-  const explicit = Number.parseFloat((tags.height || "").replace(",", "."));
-  if (Number.isFinite(explicit) && explicit > 0 && explicit < 180) {
-    return { height: explicit, heightSource: "tag" };
-  }
-
-  const levels = Number.parseFloat(tags["building:levels"] || "");
-  if (Number.isFinite(levels) && levels > 0 && levels < 50) {
-    return { height: levels * 3.1, heightSource: "levels" };
-  }
-
-  // Match OpenMapTiles' generic fallback instead of overstating buildings.
-  return { height: 5, heightSource: "default" };
-}
-
 function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureCollection {
   const features: BuildingFeature[] = [];
 
@@ -107,7 +88,7 @@ function osmWaysToGeoJSON(elements: Array<Record<string, unknown>>): FeatureColl
       type: "Feature",
       id: typeof element.id === "number" ? element.id : undefined,
       properties: {
-        ...parseHeight(tags),
+        ...parseOsmBuildingHeights(tags),
         name: typeof tags.name === "string" ? tags.name : undefined
       },
       geometry: { type: "Polygon", coordinates: [coordinates] }
@@ -165,7 +146,8 @@ function vectorTileBuildingsToGeoJSON(features: VectorBuildingFeature[]): Featur
         type: "Feature",
         properties: {
           height: metrics.height,
-          heightSource: "tag",
+          minHeight: metrics.minHeight,
+          heightSource: "vector",
           name: typeof properties.name === "string" ? properties.name : undefined
         },
         geometry: { type: "Polygon", coordinates: [ring] }
@@ -238,7 +220,7 @@ export default function SolarisExperience() {
         counts[source] += 1;
         return counts;
       },
-      { tag: 0, levels: 0, default: 0 }
+      { tag: 0, levels: 0, vector: 0, default: 0 }
     ),
     [buildings]
   );
@@ -258,7 +240,7 @@ export default function SolarisExperience() {
     if (!selectedPoint) return null;
     if (solar.elevation <= -6) return { title: "Noche", detail: "El Sol está bajo el horizonte y no hay luz solar directa." };
     if (solar.elevation <= 0) return { title: "Crepúsculo", detail: "El Sol está justo bajo el horizonte; ya no hay luz solar directa." };
-    if (solar.elevation <= 2) return { title: "Sol rasante", detail: "El modelo calcula estas sombras largas con una distancia máxima de 5 km para evitar extensiones infinitas." };
+    if (solar.elevation <= 2) return { title: "Sol rasante", detail: "Las sombras se limitan a 1,8 km para mantener el análisis dentro de una escala urbana útil." };
     if (loadingBuildings) return { title: "Actualizando datos", detail: "Estamos cargando los edificios que pueden proyectar sombra sobre esta vista." };
     if (!dataUpdated || !buildings.length) return { title: "Sin datos suficientes", detail: "Todavía no hay edificios cargados para esta zona." };
     if (isPointInsideBuildingFootprint(selectedPoint.lng, selectedPoint.lat, buildings)) {
@@ -401,7 +383,11 @@ export default function SolarisExperience() {
             source: "solaris-shadows",
             paint: {
               "fill-color": "#263c4b",
-              "fill-opacity": 0.72,
+              // Feature pieces overlap by design when a concave footprint is
+              // swept. Composite once per layer so the same ground pixel never
+              // becomes darker just because two pieces overlap.
+              "fill-opacity": 1,
+              "fill-layer-opacity": 0.42,
               "fill-antialias": true
             }
           }, firstSymbolLayer);
@@ -445,7 +431,7 @@ export default function SolarisExperience() {
             const shadowGeometry = makeShadowSweepCollection(
               buildingsRef.current,
               solarRef.current ?? getSolarMetrics(new Date(Number.NaN), 0, 0),
-              5000
+              MAX_MAP_SHADOW_DISTANCE_METERS
             );
             shadowSource.setData(shadowGeometry as never);
             setShadowComponentCount(shadowGeometry.features.length);
@@ -526,8 +512,8 @@ export default function SolarisExperience() {
             const azimuth = currentSolar?.azimuth ?? 180;
             const elevationRadians = Math.max(0.1, elevation) * Math.PI / 180;
             const shadowReach = elevation > 0
-              ? Math.min(5000, Math.max(300, 120 / Math.tan(elevationRadians)))
-              : 300;
+              ? Math.min(MAX_MAP_SHADOW_DISTANCE_METERS, Math.max(100, 120 / Math.tan(elevationRadians)))
+              : 100;
 
             const angularDifference = (a: number, b: number) => {
               const difference = Math.abs(a - b) % 360;
@@ -1195,9 +1181,10 @@ export default function SolarisExperience() {
             <div className="legend-row"><span className="legend-swatch legend-sun" /><span>Suelo con sol directo estimado</span></div>
             <div className="legend-row"><span className="legend-swatch legend-building" /><span>Edificios 3D detectados</span></div>
             <div className="height-quality" aria-label="Procedencia de las alturas de edificios">
-              <div><strong>{heightQuality.tag.toLocaleString("es-ES")}</strong><span>ETIQUETA OSM</span></div>
+              <div><strong>{heightQuality.tag.toLocaleString("es-ES")}</strong><span>ALTURA OSM</span></div>
               <div><strong>{heightQuality.levels.toLocaleString("es-ES")}</strong><span>POR PLANTAS</span></div>
-              <div><strong>{heightQuality.default.toLocaleString("es-ES")}</strong><span>GENÉRICA</span></div>
+              <div><strong>{heightQuality.vector.toLocaleString("es-ES")}</strong><span>TES. VECTOR</span></div>
+              <div><strong>{heightQuality.default.toLocaleString("es-ES")}</strong><span>ESTIMADA</span></div>
             </div>
             <div className="data-status" role="status" aria-live="polite" aria-atomic="true">
               <span className={loadingBuildings ? "status-pulse is-loading" : "status-pulse"} />
