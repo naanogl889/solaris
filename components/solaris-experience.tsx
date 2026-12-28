@@ -42,6 +42,28 @@ function clockFromMinutes(value: number): string {
   return String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0");
 }
 
+function applySolarLighting(
+  map: MapLibreMap,
+  solar: ReturnType<typeof getSolarMetrics>
+): void {
+  const elevation = Number.isFinite(solar.elevation)
+    ? Math.max(0, Math.min(90, solar.elevation))
+    : 0;
+  const azimuth = Number.isFinite(solar.azimuth) ? solar.azimuth : 180;
+  const directIntensity = solar.elevation > 0
+    ? 0.55 + 0.35 * Math.sin(elevation * Math.PI / 180)
+    : 0.16;
+
+  // MapLibre's global light shades extrusion faces only; the ground shadow
+  // itself is rendered separately as projected GeoJSON geometry.
+  map.setLight({
+    anchor: "map",
+    color: "#fff7e8",
+    intensity: directIntensity,
+    position: [1.15, azimuth, 90 - elevation]
+  });
+}
+
 type HeightInfo = {
   height: number;
   heightSource: "tag" | "levels" | "default";
@@ -300,6 +322,7 @@ export default function SolarisExperience() {
 
         map.on("load", () => {
           if (disposed) return;
+          applySolarLighting(map, solarRef.current ?? getSolarMetrics(new Date(Number.NaN), 0, 0));
           window.requestAnimationFrame(() => {
             if (!disposed) map.resize();
           });
@@ -585,6 +608,8 @@ export default function SolarisExperience() {
   }, [solarFetchBucket]);
 
   useEffect(() => {
+    const map = mapRef.current;
+    if (map) applySolarLighting(map, solar);
     redrawShadowRasterRef.current?.();
   }, [buildings, solar]);
 
