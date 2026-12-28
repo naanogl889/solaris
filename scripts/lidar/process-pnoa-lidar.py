@@ -26,13 +26,13 @@ OFFICIAL_SOURCE = "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do
 LAYERS = {
     "dtm": ("Classification[2:2]", "idw", 2),
     "buildings": (
-        "Classification[6:6],Classification[14:15],Classification[17:17],Classification[67:68],Classification[70:70]",
+        "Classification[6:6],Classification[15:15],Classification[17:17],Classification[67:68]",
         "max",
         1,
     ),
     "vegetation": ("Classification[3:5]", "max", 1),
     "coverage": (
-        "Classification[1:6],Classification[8:11],Classification[14:17],Classification[64:70]",
+        "Classification[1:6],Classification[8:12],Classification[14:17],Classification[64:70]",
         "count",
         0,
     ),
