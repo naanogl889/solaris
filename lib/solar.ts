@@ -244,7 +244,7 @@ export function isPointInBuildingShadow(
 ): boolean {
   if (
     !Number.isFinite(lng) || !Number.isFinite(lat) ||
-    !Number.isFinite(metrics.elevation) || metrics.elevation <= 2 ||
+    !Number.isFinite(metrics.elevation) || metrics.elevation <= 0 ||
     !Number.isFinite(metrics.azimuth) || !buildings.length
   ) return false;
 
@@ -374,7 +374,7 @@ export function makeShadowSweepCollection(
   metrics: SolarMetrics,
   maxShadowLength = 5000
 ): FeatureCollection {
-  if (!Number.isFinite(metrics.elevation) || metrics.elevation <= 2 || !buildings.length) {
+  if (!Number.isFinite(metrics.elevation) || metrics.elevation <= 0 || !buildings.length) {
     return EMPTY_FEATURES;
   }
 
@@ -451,7 +451,7 @@ export function makeShadowCollection(
 ): FeatureCollection {
   // Near/below the horizon, shadow lengths become unbounded and are not useful
   // at neighbourhood scale. Avoid drawing fictitious, enormous polygons.
-  if (!Number.isFinite(metrics.elevation) || metrics.elevation <= 2 || !buildings.length) {
+  if (!Number.isFinite(metrics.elevation) || metrics.elevation <= 0 || !buildings.length) {
     return EMPTY_FEATURES;
   }
 
