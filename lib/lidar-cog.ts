@@ -73,7 +73,7 @@ async function addCogToMosaic(
   const tiff = await fromUrl(url);
   const image = await tiff.getImage();
   const keys = image.getGeoKeys();
-  if (keys.ProjectedCSTypeGeoKey !== 25830) {
+  if (!keys || keys.ProjectedCSTypeGeoKey !== 25830) {
     throw new Error("El COG " + tile.id + "/" + layer + " no declara EPSG:25830.");
   }
   const resolution = image.getResolution();
