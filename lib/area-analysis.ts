@@ -125,7 +125,6 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
       const utm=surface?lonLatToUtm30(lng,lat):{x:0,y:0};
       const terrainAvailable = Boolean(surface &&
         sampleElevation(surface.dtm, utm.x, utm.y) !== null &&
-        sampleElevation(surface.dsm, utm.x, utm.y) !== null &&
         (!surface.coverage || (sampleElevation(surface.coverage, utm.x, utm.y) ?? 0) > 0));
       samples.push({lng,lat,x:utm.x,y:utm.y,localX:x,localY:y,terrainAvailable});
       if(samples.length>=maxSamples)break;
