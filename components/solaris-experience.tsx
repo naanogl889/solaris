@@ -854,6 +854,49 @@ export default function SolarisExperience() {
       return;
     }
 
+    // Prefer third-coverage NPC02 at native 50 cm. If no hosted COG manifest
+    // is configured yet, or the area is outside published coverage, retain
+    // the existing official 5 m service as a transparent fallback.
+    let lidarFallbackLabel = "PNOA-LiDAR 3.ª cobertura NPC02 50 cm no disponible; se intenta la cobertura de respaldo de 5 m.";
+    if (analysisBuildings.length > 0) {
+      try {
+        const lidarResponse = await fetch("/api/lidar/analyse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ring: [...areaVertices, areaVertices[0]],
+            buildings: analysisBuildings,
+            dateTime: selectedDateTime.toISOString()
+          }),
+          signal: AbortSignal.timeout(45000)
+        });
+        const lidarPayload = await lidarResponse.json() as {
+          result?: NonNullable<ReturnType<typeof analyseAreaSunExposure>>;
+          sourceLabel?: string;
+          tileCount?: number;
+          error?: string;
+        };
+        if (analysisRevision !== areaAnalysisRevisionRef.current) {
+          setAnalysingArea(false);
+          return;
+        }
+        if (lidarResponse.ok && lidarPayload.result) {
+          setAreaReport(lidarPayload.result);
+          setAreaSourceLabel(
+            (lidarPayload.sourceLabel || "PNOA-LiDAR tercera cobertura NPC02") +
+            " · " + (lidarPayload.tileCount ?? 0) + " tile(s) · resolución 0,5 m"
+          );
+          setAreaStatus("");
+          setMobilePanelOpen(true);
+          setAnalysingArea(false);
+          return;
+        }
+        if (lidarPayload.error) lidarFallbackLabel = lidarPayload.error;
+      } catch {
+        lidarFallbackLabel = "No se pudo consultar la cobertura NPC02; se utiliza la cobertura de respaldo de 5 m si está disponible.";
+      }
+    }
+
     if (elevationResult.status === "fulfilled") {
       const payload = elevationResult.value;
       if (payload.dtm && payload.dsm) surface = { dtm: payload.dtm, dsm: payload.dsm };
@@ -879,8 +922,8 @@ export default function SolarisExperience() {
       const terrainCoverage = result?.terrainCoveragePercent ?? 0;
       const sources = [
         terrainCoverage > 0
-          ? "IGN/CNIG · PNOA-LiDAR primera cobertura · MDT/MDS 5 m"
-          : "Sin celdas LiDAR válidas en esta zona",
+          ? "IGN/CNIG · PNOA-LiDAR primera cobertura · MDT/MDS 5 m (respaldo)"
+          : lidarFallbackLabel + " · sin celdas LiDAR de respaldo",
         usedLocalBuildings ? analysisBuildings.length.toLocaleString("es-ES") + " edificios OSM del entorno" : "edificios OSM ya cargados"
       ];
       setAreaSourceLabel(sources.join(" · ") + (terrainCoverage > 0
@@ -1236,11 +1279,13 @@ export default function SolarisExperience() {
                 </div>
                 <div className="area-source-note">Consulta: {date} · {time} (Europe/Madrid)</div>
                 <div className="area-source-note">{areaSourceLabel}</div>
-                <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. Celdas LiDAR disponibles en {Math.round(areaReport.terrainCoveragePercent)}% de los puntos; rayos solares completos en {Math.round(areaReport.terrainRayCoveragePercent)}% de las comprobaciones. El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
+                <div className="area-coverage-note">Resolución de superficie: {areaReport.terrainResolutionMeters > 0 ? areaReport.terrainResolutionMeters.toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " m" : "sin LiDAR"}. Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. Celdas LiDAR válidas en {Math.round(areaReport.terrainCoveragePercent)}% de los puntos; rayos completos en {Math.round(areaReport.terrainRayCoveragePercent)}% de las comprobaciones.</div>
+                {areaReport.vegetationShadeNowPercent > 0 && <div className="area-coverage-note">Posible oclusión de vegetación en {Math.round(areaReport.vegetationShadeNowPercent)}% de las muestras. Es una copa potencialmente filtrante, no una sombra opaca confirmada.</div>}
+                <div className="area-coverage-note">El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
                 <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
               </div>
             )}
-            <div className="area-model-disclaimer">La capa numérica de relieve/superficie disponible es de 5 m (vuelos 2009–2015, primera cobertura LiDAR). El análisis comprueba obstáculos hasta 400 m. Puede omitir cambios recientes, copas permeables, toldos, pérgolas y mobiliario.</div>
+            <div className="area-model-disclaimer">Cuando se instala el catálogo de tiles NPC02, el análisis usa superficies PNOA-LiDAR de tercera cobertura a 50 cm; si no hay cobertura, utiliza el servicio de primera cobertura a 5 m. Los edificios y la vegetación se modelan por separado. El análisis alcanza 400 m y puede omitir cambios posteriores al vuelo, copas permeables, toldos, pérgolas y mobiliario.</div>
           </div>
 
           <div className="panel-legend">
