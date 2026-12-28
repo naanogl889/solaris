@@ -115,6 +115,8 @@ export type SolarVisualState = {
   intensity: number;
   /** Opacity for the map's dusk/night dimming layer. */
   darkness: number;
+  /** Warm daylight wash over sunlit surfaces on the map. */
+  sunlight: number;
   /** Subtle warm tint near sunrise and sunset. */
   warmth: number;
   /** Sun position on a true-north sky dome, as percentages. */
@@ -130,9 +132,10 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Converts the astronomical azimuth/elevation to a local sky-dome diagram.
- * The centre is the zenith, the rim is the horizon, and north is at the top.
- * This is a direction instrument, not a fake geographic position on the map.
+ * Converts solar elevation into an intentionally legible map lighting state:
+ * direct daylight gets a restrained warm wash, twilight dims progressively,
+ * and astronomical night becomes distinctly dark. Building shadows themselves
+ * are drawn from their geographic footprints in the map layer.
  */
 export function getSolarVisualState(metrics: SolarMetrics): SolarVisualState {
   const elevation = Number.isFinite(metrics.elevation) ? metrics.elevation : -90;
@@ -141,9 +144,16 @@ export function getSolarVisualState(metrics: SolarMetrics): SolarVisualState {
   const azimuthRadians = azimuth * Math.PI / 180;
 
   const intensity = clamp(Math.sin(elevationRadians), 0, 1);
-  // A subtle night veil keeps labels legible while clearly expressing the
-  // selected Sun height; it does not pretend to calculate local shade.
-  const darkness = 0.48 * (1 - intensity);
+  const darkness = elevation >= 8
+    ? 0.015
+    : elevation > 0
+      ? 0.42 * (1 - elevation / 8)
+      : elevation > -6
+        ? 0.42 + ((-elevation) / 6) * 0.23
+        : elevation > -12
+          ? 0.65 + (((-elevation) - 6) / 6) * 0.18
+          : 0.83;
+  const sunlight = elevation > 0 ? 0.08 + 0.16 * intensity : 0;
   const warmth = elevation > 0 && elevation < 18
     ? 0.16 * (1 - elevation / 18)
     : 0;
@@ -155,6 +165,7 @@ export function getSolarVisualState(metrics: SolarMetrics): SolarVisualState {
   return {
     intensity,
     darkness,
+    sunlight,
     warmth,
     sunX,
     sunY,
