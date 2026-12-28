@@ -64,7 +64,7 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   const centre=getSolarMetrics(dateTime,originLat,originLng);
   const shaded=(sample:typeof samples[number],metrics:ReturnType<typeof getSolarMetrics>)=>{
     const raster=surface?isSurfaceShadowedAtUtm(sample.x,sample.y,metrics.azimuth,metrics.elevation,surface.dtm,surface.dsm,400):null;
-    return raster===true||isPointInBuildingShadow(sample.lng,sample.lat,buildings,metrics);
+    return raster===true||isPointInBuildingShadow(sample.lng,sample.lat,buildings,metrics,400);
   };
   let sunlit=0;
   if(centre.elevation>0)for(const sample of samples)if(!shaded(sample,centre))sunlit++;

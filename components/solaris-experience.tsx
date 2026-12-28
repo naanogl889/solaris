@@ -1183,7 +1183,7 @@ export default function SolarisExperience() {
                 <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
               </div>
             )}
-            <div className="area-model-disclaimer">La capa numérica de relieve/superficie disponible en esta integración es de 5 m y procede de la primera cobertura LiDAR. Puede omitir cambios recientes, copas permeables, toldos, pérgolas y mobiliario.</div>
+            <div className="area-model-disclaimer">La capa numérica de relieve/superficie disponible es de 5 m (vuelos 2009–2015, primera cobertura LiDAR). El análisis comprueba obstáculos hasta 400 m. Puede omitir cambios recientes, copas permeables, toldos, pérgolas y mobiliario.</div>
           </div>
 
           <div className="panel-legend">
