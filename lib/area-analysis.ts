@@ -16,8 +16,11 @@ export type AreaExposureResult = {
   groundSampleCount: number;
   sampleSpacingMeters: number;
   terrainUsed: boolean;
+  /** Ground cells with DTM/DSM values at the sample coordinate. */
   terrainSampleCount: number;
   terrainCoveragePercent: number;
+  /** Percentage of evaluated solar rays fully covered by valid DSM cells. */
+  terrainRayCoveragePercent: number;
 };
 export type AreaExposureSurface = { dtm: ElevationGrid; dsm: ElevationGrid };
 
@@ -114,8 +117,14 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
   }
   if(!samples.length)return null;
   const centre=getSolarMetrics(dateTime,originLat,originLng);
+  let terrainRayEvaluations=0;
+  let terrainRayCoveredEvaluations=0;
   const shaded=(sample:typeof samples[number],metrics:ReturnType<typeof getSolarMetrics>)=>{
     const raster=surface?isSurfaceShadowedAtUtm(sample.x,sample.y,metrics.azimuth,metrics.elevation,surface.dtm,surface.dsm,400):null;
+    if(surface){
+      terrainRayEvaluations++;
+      if(raster!==null)terrainRayCoveredEvaluations++;
+    }
     // A complete LiDAR surface ray is the primary obstruction model. OSM is
     // only a fallback where the raster contains NoData or ends before 400 m.
     return raster !== null
@@ -148,6 +157,9 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
     sampleSpacingMeters:spacing,
     terrainUsed:terrainSampleCount>0,
     terrainSampleCount,
-    terrainCoveragePercent:(terrainSampleCount/samples.length)*100
+    terrainCoveragePercent:(terrainSampleCount/samples.length)*100,
+    terrainRayCoveragePercent:terrainRayEvaluations>0
+      ? (terrainRayCoveredEvaluations/terrainRayEvaluations)*100
+      : 0
   };
 }
