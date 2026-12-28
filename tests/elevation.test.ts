@@ -23,8 +23,8 @@ describe("IGN elevation grid utilities",()=>{
   assert.equal(isSurfaceShadowedAtUtm(100,100,90,30,dtm,dsm,20),null);
  });
  it("does not automatically shade a point under an isolated raised surface cell when the high sun ray clears it",()=>{
-  const dtm={ncols:5,nrows:5,xllcorner:0,yllcorner:0,cellsize:5,nodata:-9999,values:new Array(25).fill(0)};
-  const vals=new Array(25).fill(0);vals[2*5+2]=12;
+  const dtm={ncols:8,nrows:5,xllcorner:0,yllcorner:0,cellsize:5,nodata:-9999,values:new Array(40).fill(0)};
+  const vals=new Array(40).fill(0);vals[2*8+2]=12;
   const dsm={...dtm,values:vals};
   assert.equal(isSurfaceShadowedAtUtm(12,12,90,70,dtm,dsm,20),false);
  });
