@@ -6,6 +6,10 @@ describe("IGN elevation grid utilities",()=>{
   const grid=parseArcGrid(["ncols 3","nrows 2","xllcorner 100","yllcorner 200","cellsize 5","NODATA_value -9999","10 11 12","20 21 22"].join("\n"));
   assert.equal(sampleElevation(grid,102,207),10);assert.equal(sampleElevation(grid,112,202),22);assert.equal(sampleElevation(grid,99,202),null);
  });
+ it("extracts the first raster from an IGN multipart WCS response",()=>{
+  const grid=parseArcGrid(["--wcs","Content-Type: application/asc","Content-Disposition: INLINE; filename=out.asc","","ncols 2","nrows 2","xllcorner 100","yllcorner 200","cellsize 5","NODATA_value -9999","1 2","3 4","--wcs","Content-Type: application/octet-stream"].join("\\n"));
+  assert.deepEqual(grid.values,[1,2,3,4]);
+ });
  it("supports center-based ESRI grid origins",()=>{
   const grid=parseArcGrid(["NCOLS 2","NROWS 2","xllcenter 102.5","yllcenter 202.5","cellsize 5","NODATA_value -32768","1 2","3 4"].join("\n"));
   assert.equal(grid.xllcorner,100);assert.equal(grid.yllcorner,200);assert.equal(sampleElevation(grid,101,206),1);

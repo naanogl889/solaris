@@ -166,7 +166,7 @@ La interfaz permite activar dos capas oficiales de contexto y el análisis numé
 - **Terreno visual:** WMTS MDT del IGN.
 - **Tercera cobertura:** Andalucía tiene la nube NPC02 publicada y el catálogo ya recoge MDS50 cm V1. La V1 es provisional y deriva de NPC01; los COG de 0,5 m deben descargarse, versionarse y reprocesarse antes de utilizarlos en el motor de sombras. SOLARIS todavía no los consume directamente.
 
-Los WCS numéricos se consultan sólo cuando el usuario dibuja una zona, se limitan a áreas pequeñas, se cachean durante un día y tienen una alternativa automática basada en edificios OSM si fallan. Actualmente se ofrecen para la España peninsular en UTM 30N. La malla numérica es de 5 m; no equivale a una simulación de 0,5 m ni a una nube de puntos completa.
+Los WCS numéricos se consultan sólo cuando el usuario dibuja una zona, se limitan a áreas pequeñas, se cachean durante un día y tienen una alternativa automática basada en edificios OSM si fallan. En el mismo gesto se solicita una ventana local de edificios de 450 m alrededor del perímetro, en paralelo al terreno, para incluir posibles obstáculos que no aparecen en el encuadre del mapa. Actualmente se ofrecen para la España peninsular en UTM 30N. La malla numérica es de 5 m; no equivale a una simulación de 0,5 m ni a una nube de puntos completa.
 
 El análisis de zona toma hasta 450 muestras de suelo dentro del polígono, excluye puntos dentro de huellas OSM conocidas, calcula la visibilidad solar en el instante seleccionado y recorre el día en pasos de 30 minutos para estimar horas medias de sol y la fracción de muestras con al menos cuatro horas de sol. Combina la superficie MDS/MDT si está disponible con el ray casting de edificios OSM.
 

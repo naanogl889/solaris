@@ -225,7 +225,11 @@ export default function SolarisExperience() {
   const [analysingArea, setAnalysingArea] = useState(false);
   const [terrainOverlay, setTerrainOverlay] = useState(false);
   const [lidarOverlay, setLidarOverlay] = useState(false);
+  const terrainOverlayRef = useRef(false);
+  const lidarOverlayRef = useRef(false);
   drawingAreaRef.current = drawingArea;
+  terrainOverlayRef.current = terrainOverlay;
+  lidarOverlayRef.current = lidarOverlay;
 
   const heightQuality = useMemo(
     () => buildings.reduce(
@@ -389,6 +393,8 @@ export default function SolarisExperience() {
             layout: { visibility: "none" },
             paint: { "raster-opacity": 0.58, "raster-fade-duration": 180 }
           }, firstSymbolLayer);
+          map.setLayoutProperty("solaris-terrain-reference-layer", "visibility", terrainOverlayRef.current ? "visible" : "none");
+          map.setLayoutProperty("solaris-lidar-reference-layer", "visibility", lidarOverlayRef.current ? "visible" : "none");
           map.addLayer({
             id: "solaris-shadows-fill",
             type: "fill",
@@ -773,46 +779,84 @@ export default function SolarisExperience() {
 
   const runAreaAnalysis = async () => {
     if (areaVertices.length < 3 || analysingArea) return;
-    if (!dataUpdated || !buildings.length) {
-      setAreaStatus("Los edificios de esta zona aún no están listos. Acércate más al mapa y vuelve a intentarlo.");
-      setMobilePanelOpen(true);
-      setDrawingArea(false);
-      return;
-    }
+    const bounds = getAreaBounds(areaVertices);
+    if (!bounds) return;
 
     setDrawingArea(false);
     setAnalysingArea(true);
-    setAreaStatus("Consultando terreno y calculando la luz sobre la zona…");
+    setAreaStatus("Consultando edificios y terreno del entorno…");
+
+    // Pull a fresh local building window so up-sun casters outside the visible
+    // map are included. The free WCS request runs in parallel.
+    const centreLatitude = (bounds.south + bounds.north) / 2;
+    const latitudePadding = 450 / 110574;
+    const longitudePadding = 450 / (111320 * Math.max(0.15, Math.cos(centreLatitude * Math.PI / 180)));
+    const buildingsQuery = new URLSearchParams({
+      south: String(bounds.south - latitudePadding),
+      west: String(bounds.west - longitudePadding),
+      north: String(bounds.north + latitudePadding),
+      east: String(bounds.east + longitudePadding)
+    });
+    const elevationQuery = new URLSearchParams({
+      west: String(bounds.west),
+      south: String(bounds.south),
+      east: String(bounds.east),
+      north: String(bounds.north),
+      buffer: "450"
+    });
+
+    let analysisBuildings = buildings;
+    let usedLocalBuildings = false;
     let surface: AreaExposureSurface | null = null;
-    const bounds = getAreaBounds(areaVertices);
-    if (bounds) {
-      try {
-        const query = new URLSearchParams({
-          west: String(bounds.west),
-          south: String(bounds.south),
-          east: String(bounds.east),
-          north: String(bounds.north),
-          buffer: "450"
-        });
-        const response = await fetch("/api/elevation?" + query.toString());
-        if (response.ok) {
-          const payload = await response.json() as { dtm?: ElevationGrid; dsm?: ElevationGrid };
-          if (payload.dtm && payload.dsm) surface = { dtm: payload.dtm, dsm: payload.dsm };
-        }
-      } catch {
-        // The free national elevation service is optional; fall back to OSM.
-      }
+
+    const [buildingResult, elevationResult] = await Promise.allSettled([
+      fetch("/api/buildings?" + buildingsQuery.toString(), { signal: AbortSignal.timeout(16000) })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("No se pudieron consultar los edificios del área.");
+          const payload = await response.json() as { elements?: Array<Record<string, unknown>> };
+          return osmWaysToGeoJSON(payload.elements || []);
+        }),
+      fetch("/api/elevation?" + elevationQuery.toString(), { signal: AbortSignal.timeout(24000) })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("No hay datos de terreno disponibles.");
+          return await response.json() as { dtm?: ElevationGrid; dsm?: ElevationGrid };
+        })
+    ]);
+
+    if (buildingResult.status === "fulfilled" && buildingResult.value.features.length > 0) {
+      analysisBuildings = buildingResult.value.features;
+      usedLocalBuildings = true;
+    }
+    if (elevationResult.status === "fulfilled") {
+      const payload = elevationResult.value;
+      if (payload.dtm && payload.dsm) surface = { dtm: payload.dtm, dsm: payload.dsm };
+    }
+
+    if (!analysisBuildings.length) {
+      setAreaReport(null);
+      setAreaSourceLabel("");
+      setAreaStatus("No se han podido cargar edificios suficientes para esta zona. Inténtalo de nuevo más tarde.");
+      setAnalysingArea(false);
+      setMobilePanelOpen(true);
+      return;
     }
 
     try {
       const result = analyseAreaSunExposure(
-        [...areaVertices, areaVertices[0]], buildings, selectedDateTime, surface
+        [...areaVertices, areaVertices[0]],
+        analysisBuildings,
+        selectedDateTime,
+        surface
       );
       setAreaReport(result);
-      setAreaSourceLabel(surface
-        ? "IGN/CNIG · PNOA-LiDAR primera cobertura · MDT/MDS 5 m + OSM"
-        : "OpenStreetMap · huellas y alturas de calidad mixta");
-      setAreaStatus(result ? "" : "No se puede calcular esta zona. Dibuja un área de entre 8 y 25.000 m² y evita perímetros muy alargados.");
+      const sources = [
+        surface ? "IGN/CNIG · PNOA-LiDAR 1.ª cobertura · MDT/MDS 5 m" : "Terreno LiDAR no disponible",
+        usedLocalBuildings ? analysisBuildings.length.toLocaleString("es-ES") + " edificios OSM del entorno" : "edificios OSM ya cargados"
+      ];
+      setAreaSourceLabel(sources.join(" · "));
+      setAreaStatus(result
+        ? ""
+        : "No se puede calcular esta zona. Dibuja un área de entre 8 y 25.000 m² y evita perímetros muy alargados.");
       setMobilePanelOpen(true);
     } finally {
       setAnalysingArea(false);
