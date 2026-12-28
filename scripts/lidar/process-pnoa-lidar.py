@@ -26,7 +26,7 @@ OFFICIAL_SOURCE = "https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do
 LAYERS = {
     "dtm": ("Classification[2:2]", "idw", 2),
     "buildings": (
-        "Classification[6:6],Classification[14:17],Classification[67:70]",
+        "Classification[6:6],Classification[14:15],Classification[17:17],Classification[67:68],Classification[70:70]",
         "max",
         1,
     ),
@@ -59,18 +59,14 @@ def run(command: list[str], *, capture: bool = True) -> str:
 def recursive_find_bounds(value: Any) -> dict[str, float] | None:
     if isinstance(value, dict):
         keys = {str(k).lower(): v for k, v in value.items()}
-        candidates = [
-            ("minx", "miny", "maxx", "maxy"),
-            ("minx", "miny", "maxx", "maxy"),
-        ]
-        for group in candidates:
-            if all(key in keys for key in group):
-                try:
-                    result = {key: float(keys[key]) for key in group}
-                    if result["minx"] < result["maxx"] and result["miny"] < result["maxy"]:
-                        return result
-                except (TypeError, ValueError):
-                    pass
+        group = ("minx", "miny", "maxx", "maxy")
+        if all(key in keys for key in group):
+            try:
+                result = {key: float(keys[key]) for key in group}
+                if result["minx"] < result["maxx"] and result["miny"] < result["maxy"]:
+                    return result
+            except (TypeError, ValueError):
+                pass
         for nested in value.values():
             found = recursive_find_bounds(nested)
             if found:
@@ -81,7 +77,6 @@ def recursive_find_bounds(value: Any) -> dict[str, float] | None:
             if found:
                 return found
     return None
-
 
 def recursive_strings(value: Any):
     if isinstance(value, dict):
