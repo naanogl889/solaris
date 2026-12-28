@@ -344,6 +344,169 @@ export function isPointInBuildingShadow(
   return false;
 }
 
+
+export type LocalBuildingShadowIndexEntry = {
+  ring: number[][];
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  height: number;
+  minHeight: number;
+};
+
+export type LocalBuildingShadowIndex = {
+  entries: LocalBuildingShadowIndexEntry[];
+};
+
+/**
+ * Builds one local metric index for an area analysis. This avoids repeatedly
+ * projecting every OSM footprint for every sample and every time step.
+ */
+export function createLocalBuildingShadowIndex(
+  buildings: BuildingFeature[],
+  originLng: number,
+  originLat: number
+): LocalBuildingShadowIndex {
+  const metresPerDegreeLng = 111320 * Math.cos(originLat * Math.PI / 180);
+  const metresPerDegreeLat = 110574;
+  const entries: LocalBuildingShadowIndexEntry[] = [];
+
+  for (const building of buildings) {
+    const sourceRing = building.geometry.coordinates[0];
+    if (!sourceRing || sourceRing.length < 4 || sourceRing.some((point) =>
+      !Number.isFinite(point[0]) || !Number.isFinite(point[1])
+    )) continue;
+
+    const ring = sourceRing.map((point) => [
+      (point[0] - originLng) * metresPerDegreeLng,
+      (point[1] - originLat) * metresPerDegreeLat
+    ]);
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) ring.push([...first]);
+
+    const xs = ring.map((point) => point[0]);
+    const ys = ring.map((point) => point[1]);
+    const rawHeight = Number(building.properties.height);
+    const height = Number.isFinite(rawHeight) && rawHeight > 0
+      ? Math.min(rawHeight, MAX_SHADOW_BUILDING_HEIGHT_METERS)
+      : DEFAULT_BUILDING_HEIGHT_METERS;
+    const rawMinHeight = Number(building.properties.minHeight ?? 0);
+    const minHeight = Number.isFinite(rawMinHeight) && rawMinHeight > 0
+      ? Math.min(rawMinHeight, height)
+      : 0;
+
+    entries.push({
+      ring,
+      minX: Math.min(...xs),
+      maxX: Math.max(...xs),
+      minY: Math.min(...ys),
+      maxY: Math.max(...ys),
+      height,
+      minHeight
+    });
+  }
+
+  return { entries };
+}
+
+function pointInLocalRing(x: number, y: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    if ((yi > y) !== (yj > y)) {
+      const crossingX = ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+      if (x < crossingX) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Tests whether a local ground sample lies under a solid building footprint. */
+export function isLocalPointInsideBuildingFootprint(
+  x: number,
+  y: number,
+  index: LocalBuildingShadowIndex
+): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  return index.entries.some((building) =>
+    building.minHeight <= 0.05 &&
+    x >= building.minX && x <= building.maxX &&
+    y >= building.minY && y <= building.maxY &&
+    pointInLocalRing(x, y, building.ring)
+  );
+}
+
+/**
+ * Local-metre version of the direct-ray shadow test, with a preprojected
+ * building index. The ray only blocks where it crosses the vertical interval
+ * between the building's minHeight and roof height.
+ */
+export function isLocalPointInBuildingShadow(
+  x: number,
+  y: number,
+  index: LocalBuildingShadowIndex,
+  metrics: SolarMetrics,
+  maxDistanceMeters = 400
+): boolean {
+  if (
+    !Number.isFinite(x) || !Number.isFinite(y) ||
+    !Number.isFinite(metrics.elevation) || metrics.elevation <= 0 ||
+    !Number.isFinite(metrics.azimuth) || index.entries.length === 0
+  ) return false;
+
+  const azimuthRadians = metrics.azimuth * Math.PI / 180;
+  const directionEast = Math.sin(azimuthRadians);
+  const directionNorth = Math.cos(azimuthRadians);
+  const tangent = Math.tan(metrics.elevation * Math.PI / 180);
+  if (!Number.isFinite(tangent) || tangent <= 0) return false;
+
+  const endX = x + directionEast * maxDistanceMeters;
+  const endY = y + directionNorth * maxDistanceMeters;
+  const rayMinX = Math.min(x, endX);
+  const rayMaxX = Math.max(x, endX);
+  const rayMinY = Math.min(y, endY);
+  const rayMaxY = Math.max(y, endY);
+  const cross = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
+
+  for (const building of index.entries) {
+    if (
+      building.maxX < rayMinX || building.minX > rayMaxX ||
+      building.maxY < rayMinY || building.minY > rayMaxY
+    ) continue;
+
+    if (building.minHeight <= 0.05 && pointInLocalRing(x, y, building.ring)) return true;
+
+    for (let i = 0; i < building.ring.length - 1; i++) {
+      const first = building.ring[i];
+      const second = building.ring[i + 1];
+      const ax = first[0] - x;
+      const ay = first[1] - y;
+      const bx = second[0] - first[0];
+      const by = second[1] - first[1];
+      const denominator = cross(directionEast, directionNorth, bx, by);
+      if (Math.abs(denominator) < 1e-9) continue;
+
+      const distance = cross(ax, ay, bx, by) / denominator;
+      const segmentRatio = cross(ax, ay, directionEast, directionNorth) / denominator;
+      if (
+        distance <= 0.05 || distance > maxDistanceMeters ||
+        segmentRatio < -1e-8 || segmentRatio > 1 + 1e-8
+      ) continue;
+
+      const rayHeight = distance * tangent;
+      if (
+        rayHeight >= building.minHeight - 0.15 &&
+        rayHeight <= building.height + 0.15
+      ) return true;
+    }
+  }
+
+  return false;
+}
+
 /** Monotone-chain convex hull in a local metric (metre) coordinate system. */
 function convexHull(points: number[][]): number[][] {
   const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);

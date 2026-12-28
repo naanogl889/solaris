@@ -11,6 +11,9 @@ import {
   isPointInsideBuildingFootprint,
   isPointInShadow,
   makeShadowCollection,
+  createLocalBuildingShadowIndex,
+  isLocalPointInsideBuildingFootprint,
+  isLocalPointInBuildingShadow,
   type BuildingFeature,
   type SolarMetrics
 } from "../lib/solar";
@@ -47,6 +50,18 @@ describe("Europe/Madrid time handling", () => {
       date: "2026-07-01",
       time: "12:00"
     });
+  });
+
+  it("moves a nonexistent spring-forward clock time into the valid hour", () => {
+    const shifted = dateTimeInMadrid("2026-03-29", "02:30");
+    assert.equal(shifted.toISOString(), "2026-03-29T01:30:00.000Z");
+    assert.equal(formatClock(shifted), "03:30");
+  });
+
+  it("chooses the first occurrence of an ambiguous autumn clock time", () => {
+    const repeated = dateTimeInMadrid("2026-10-25", "02:30");
+    assert.equal(repeated.toISOString(), "2026-10-25T00:30:00.000Z");
+    assert.equal(formatClock(repeated), "02:30");
   });
 
   it("rejects malformed or impossible local date/time values", () => {
@@ -360,6 +375,88 @@ describe("solar position and shadow geometry", () => {
     assert.equal(isPointInsideBuildingFootprint(-5.99195, 37.38805, [sampleBuilding]), true);
     assert.equal(isPointInsideBuildingFootprint(-5.99400, 37.38805, [sampleBuilding]), false);
     assert.equal(isPointInsideBuildingFootprint(Number.NaN, 37.38805, [sampleBuilding]), false);
+  });
+
+  it("does not cast ground shadows from a raised structure when the ray passes underneath it", () => {
+    const raisedBuilding: BuildingFeature = {
+      type: "Feature",
+      properties: { height: 8, minHeight: 3, heightSource: "tag" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [-5.9920, 37.3880],
+          [-5.9919, 37.3880],
+          [-5.9919, 37.3881],
+          [-5.9920, 37.3881],
+          [-5.9920, 37.3880]
+        ]]
+      }
+    };
+    const point = { lng: -5.99195, lat: 37.38805 };
+    const lowSun: SolarMetrics = {
+      elevation: 10, azimuth: 90, sunrise: null, solarNoon: null, sunset: null,
+      shadowBearing: 270, maximumElevation: 76
+    };
+    const highSun: SolarMetrics = { ...lowSun, elevation: 45 };
+    assert.equal(isPointInsideBuildingFootprint(point.lng, point.lat, [raisedBuilding]), false);
+    assert.equal(isPointInBuildingShadow(point.lng, point.lat, [raisedBuilding], lowSun), false);
+    assert.equal(isPointInBuildingShadow(point.lng, point.lat, [raisedBuilding], highSun), true);
+  });
+
+  it("uses the same 1.8 km safety cap for very low solar elevations", () => {
+    const veryLowSun: SolarMetrics = {
+      elevation: 0.1, azimuth: 90, sunrise: null, solarNoon: null, sunset: null,
+      shadowBearing: 270, maximumElevation: 76
+    };
+    const tallBuilding: BuildingFeature = {
+      ...sampleBuilding,
+      properties: { height: 120, heightSource: "tag" }
+    };
+    const capped = makeShadowCollection([tallBuilding], veryLowSun);
+    const ring = capped.features[0].geometry.coordinates[0];
+    const latitude = 37.38805;
+    const metresPerDegreeLng = 111320 * Math.cos(latitude * Math.PI / 180);
+    const minX = Math.min(...ring.map((point) => point[0]));
+    const maxX = Math.max(...ring.map((point) => point[0]));
+    const buildingMinX = Math.min(...sampleBuilding.geometry.coordinates[0].map((point) => point[0]));
+    const buildingMaxX = Math.max(...sampleBuilding.geometry.coordinates[0].map((point) => point[0]));
+    const length = Math.max(
+      (buildingMinX - minX) * metresPerDegreeLng,
+      (maxX - buildingMaxX) * metresPerDegreeLng
+    );
+    assert.ok(length <= 1800.1);
+  });
+
+  it("preprojects area buildings and ray-casts against the real vertical interval", () => {
+    const originLng = -5.9920;
+    const originLat = 37.3880;
+    const metresPerDegreeLng = 111320 * Math.cos(originLat * Math.PI / 180);
+    const metresPerDegreeLat = 110574;
+    const local = (lng: number, lat: number) => [
+      (lng - originLng) * metresPerDegreeLng,
+      (lat - originLat) * metresPerDegreeLat
+    ];
+    const raised: BuildingFeature = {
+      type: "Feature",
+      properties: { height: 8, minHeight: 3, heightSource: "tag" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [-5.9920, 37.3880], [-5.9919, 37.3880], [-5.9919, 37.3881],
+          [-5.9920, 37.3881], [-5.9920, 37.3880]
+        ]]
+      }
+    };
+    const index = createLocalBuildingShadowIndex([raised], originLng, originLat);
+    const sample = local(-5.99195, 37.38805);
+    const lowSun: SolarMetrics = {
+      elevation: 10, azimuth: 90, sunrise: null, solarNoon: null, sunset: null,
+      shadowBearing: 270, maximumElevation: 76
+    };
+    const highSun: SolarMetrics = { ...lowSun, elevation: 45 };
+    assert.equal(isLocalPointInsideBuildingFootprint(sample[0], sample[1], index), false);
+    assert.equal(isLocalPointInBuildingShadow(sample[0], sample[1], index, lowSun), false);
+    assert.equal(isLocalPointInBuildingShadow(sample[0], sample[1], index, highSun), true);
   });
 
   it("ray-casts from a selected point towards the Sun and checks building height", () => {
