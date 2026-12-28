@@ -88,6 +88,27 @@ function parseIntegerLevel(value: unknown, maximum: number): number | null {
 }
 
 /**
+ * A very large explicit height paired with only a few mapped floors is often
+ * a bad OSM tag. Keep landmark/vertical structure types exempt because their
+ * towers, spires or process equipment are not represented by floor count.
+ */
+function hasSevereHeightLevelMismatch(
+  tags: Record<string, unknown>,
+  explicitHeight: number | null,
+  levels: number | null
+): boolean {
+  if (explicitHeight === null || levels === null || levels < 1) return false;
+  const type = typeof tags.building === "string" ? tags.building.toLowerCase() : "";
+  const exceptionalTypes = [
+    "church", "cathedral", "chapel", "mosque", "temple", "synagogue",
+    "tower", "bell_tower", "water_tower", "lighthouse", "silo",
+    "industrial", "warehouse", "hangar", "bunker", "stadium", "sports_hall"
+  ];
+  if (exceptionalTypes.includes(type)) return false;
+  return explicitHeight > Math.max(45, levels * 8);
+}
+
+/**
  * Keeps unknown-height estimates conservative and dependent on the mapped
  * building type. These are fallback assumptions, never measured heights.
  */
@@ -113,8 +134,11 @@ function estimateDefaultBuildingHeight(tags: Record<string, unknown>): number {
  * final combined height is always bounded by the validated global maximum.
  */
 export function parseOsmBuildingHeights(tags: Record<string, unknown>): BuildingHeightMetrics {
-  const explicitHeight = parseOsmHeightMeters(tags.height);
+  const taggedHeight = parseOsmHeightMeters(tags.height);
   const levels = parseIntegerLevel(tags["building:levels"], 100);
+  const explicitHeight = hasSevereHeightLevelMismatch(tags, taggedHeight, levels)
+    ? null
+    : taggedHeight;
   const roofHeight = parseOsmHeightMeters(tags["roof:height"], 0.5, MAX_ROOF_HEIGHT_METERS);
   const roofLevels = parseIntegerLevel(tags["roof:levels"], 10);
 
