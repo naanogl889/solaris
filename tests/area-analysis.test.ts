@@ -63,4 +63,25 @@ describe("area sunlight analysis",()=>{
   assert.equal(analyseAreaSunExposure([[-5.99,37.38],[-5.98999,37.38],[-5.98999,37.38001]],[],new Date("2026-06-21T12:00:00Z")),null);
   assert.equal(analyseAreaSunExposure([[-5.99,37.38],[-5.98,37.38],[-5.98,37.39],[-5.99,37.39]],[],new Date("2026-06-21T12:00:00Z")),null);
  });
+
+ it("reports vegetation canopy potential separately from solid building shade",()=>{
+  const centreLng=-5.9920,centreLat=37.3880;
+  const metresLng=111320*Math.cos(centreLat*Math.PI/180),metresLat=110574;
+  const coord=(east:number,north:number)=>[centreLng+east/metresLng,centreLat+north/metresLat];
+  const ring=[coord(-8,-8),coord(8,-8),coord(8,8),coord(-8,8)];
+  const projected=lonLatToUtm30(centreLng,centreLat);
+  const grid={ncols:200,nrows:200,xllcorner:projected.x-50,yllcorner:projected.y-50,cellsize:0.5,nodata:-9999,values:new Float32Array(40000).fill(0)};
+  const buildings={...grid,values:new Float32Array(40000).fill(-9999)};
+  const vegetation={...grid,values:new Float32Array(40000).fill(5)};
+  const coverage={...grid,values:new Float32Array(40000).fill(1)};
+  const result=analyseAreaSunExposure(
+   ring,[],new Date("2026-06-21T10:00:00.000Z"),
+   {dtm:grid,dsm:buildings,dsmVegetation:vegetation,coverage}
+  );
+  assert.ok(result);
+  assert.equal(result.terrainResolutionMeters,0.5);
+  assert.equal(result.terrainCoveragePercent,100);
+  assert.equal(result.sunlitNowPercent,100,"vegetation must not be treated as an opaque building wall");
+  assert.ok(result.vegetationShadeNowPercent>0,"canopy interception is reported separately as potential filtered shade");
+ });
 });
