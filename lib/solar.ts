@@ -355,6 +355,7 @@ function closeCounterClockwiseRing(points: number[][]): number[][] {
     const next = (i + 1) % ring.length;
     twiceArea += ring[i][0] * ring[next][1] - ring[next][0] * ring[i][1];
   }
+  if (Math.abs(twiceArea) < 1e-18) return [];
   if (twiceArea < 0) ring.reverse();
 
   ring.push([...ring[0]]);
