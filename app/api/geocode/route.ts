@@ -89,42 +89,6 @@ async function searchPhoton(query: string, lat: number | null, lng: number | nul
   return places;
 }
 
-async function searchNominatim(query: string, lat: number | null, lng: number | null): Promise<Place[]> {
-  const url = new URL("https://nominatim.openstreetmap.org/search");
-  url.searchParams.set("format", "jsonv2");
-  url.searchParams.set("limit", "12");
-  url.searchParams.set("accept-language", "es");
-  url.searchParams.set("countrycodes", "es");
-  if (lat !== null && lng !== null) {
-    const d = 0.45;
-    url.searchParams.set("viewbox", `${lng - d},${lat + d},${lng + d},${lat - d}`);
-    url.searchParams.set("bounded", "0");
-  }
-  url.searchParams.set("q", normalize(query) || query);
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": "SOLARIS/0.4 place search",
-      "Accept-Language": "es"
-    },
-    next: { revalidate: 60 },
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) return [];
-  const results = await response.json() as Array<{
-    lat: string; lon: string; display_name: string; class?: string; type?: string;
-    name?: string; address?: Record<string, string>;
-  }>;
-  return results.map((result) => ({
-    lat: result.lat,
-    lon: result.lon,
-    display_name: result.display_name,
-    mainText: result.name || result.display_name.split(",")[0],
-    secondaryText: result.display_name.split(",").slice(1, 3).join(",").trim(),
-    kind: [result.class, result.type].filter(Boolean).join(":"),
-    source: "openstreetmap"
-  }));
-}
-
 async function searchOverpassNames(query: string, lat: number | null, lng: number | null): Promise<Place[]> {
   if (lat === null || lng === null) return [];
   const term = normalize(query);
@@ -206,11 +170,8 @@ async function searchKnownJaramilloListings(query: string, lat: number | null, l
   if (!normalize(query).includes("jaramillo")) return [];
 
   const results = await Promise.all(JARAMILLO_LISTINGS.map(async (listing) => {
-    const [photon, nominatim] = await Promise.all([
-      searchPhoton(listing.address, lat, lng).catch(() => [] as Place[]),
-      searchNominatim(listing.address, lat, lng).catch(() => [] as Place[])
-    ]);
-    const candidate = [...photon, ...nominatim].find((place) =>
+    const photon = await searchPhoton(listing.address, lat, lng).catch(() => [] as Place[]);
+    const candidate = photon.find((place) =>
       place.display_name.toLowerCase().includes("tomares")
     );
     if (!candidate) return null;
@@ -239,15 +200,14 @@ export async function GET(request: NextRequest) {
   const lng = Number.isFinite(lngRaw) && Math.abs(lngRaw) <= 180 ? lngRaw : null;
 
   try {
-    const [photon, nominatim, overpass, knownJaramillo] = await Promise.all([
+    const [photon, overpass, knownJaramillo] = await Promise.all([
       searchPhoton(query, lat, lng).catch(() => [] as Place[]),
-      searchNominatim(query, lat, lng).catch(() => [] as Place[]),
       searchOverpassNames(query, lat, lng).catch(() => [] as Place[]),
       searchKnownJaramilloListings(query, lat, lng).catch(() => [] as Place[])
     ]);
 
     const seen = new Set<string>();
-    const merged = [...knownJaramillo, ...overpass, ...photon, ...nominatim].filter((place) => {
+    const merged = [...knownJaramillo, ...overpass, ...photon].filter((place) => {
       const coordinates = Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lon))
         ? `${Number(place.lat).toFixed(4)},${Number(place.lon).toFixed(4)}`
         : "no-coordinates";
