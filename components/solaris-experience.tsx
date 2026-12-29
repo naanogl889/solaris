@@ -209,7 +209,6 @@ export default function SolarisExperience() {
     lat: string;
     lon: string;
     display_name: string;
-    placeId?: string;
     mainText?: string;
     secondaryText?: string;
   }>>([]);
@@ -1161,35 +1160,18 @@ export default function SolarisExperience() {
     }
   };
 
-  const goToResult = async (result: {
+  const goToResult = (result: {
     lat: string;
     lon: string;
     display_name: string;
-    placeId?: string;
     mainText?: string;
     secondaryText?: string;
   }) => {
     setSuggestions([]);
-    let destination = result;
-
-    if (result.placeId) {
-      setSearching(true);
-      try {
-        const response = await fetch("/api/geocode/details?placeId=" + encodeURIComponent(result.placeId));
-        if (!response.ok) throw new Error("No se ha podido obtener la ubicación exacta.");
-        destination = await response.json();
-      } catch {
-        setMapMessage("No se ha podido abrir este establecimiento. Prueba otra sugerencia.");
-        setSearching(false);
-        return;
-      }
-    }
-
-    const lng = Number(destination.lon);
-    const lat = Number(destination.lat);
+    const lng = Number(result.lon);
+    const lat = Number(result.lat);
     if (!Number.isFinite(lng) || !Number.isFinite(lat) || !mapRef.current) {
       setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
-      setSearching(false);
       return;
     }
 
@@ -1200,13 +1182,12 @@ export default function SolarisExperience() {
     setAreaStatus("");
     setAreaSourceLabel("");
     mapRef.current.flyTo({ center: [lng, lat], zoom: 17.5, pitch: 48, bearing: 0, duration: 1200 });
-    setPlaceName(destination.mainText || destination.display_name.split(",").slice(0, 2).join(","));
+    setPlaceName(result.mainText || result.display_name.split(",").slice(0, 2).join(","));
     setSelectedLocation({ lat, lng });
     setSelectedPoint({ lng, lat });
     setSearch("");
     setMapMessage("");
     setMobilePanelOpen(false);
-    setSearching(false);
   };
 
   useEffect(() => {
@@ -1270,7 +1251,7 @@ export default function SolarisExperience() {
       }
 
       setSearching(false);
-      await goToResult(results[0]);
+      goToResult(results[0]);
     } catch {
       setMapMessage("La búsqueda no está disponible en este momento.");
     } finally {
@@ -1402,8 +1383,8 @@ export default function SolarisExperience() {
             {suggestions.length > 0 && (
               <ul className="search-suggestions" role="listbox" aria-label="Sugerencias de búsqueda">
                 {suggestions.map((item, i) => (
-                  <li key={item.placeId || item.lat + "," + item.lon + "-" + i}>
-                    <button type="button" role="option" aria-selected={false} onClick={() => void goToResult(item)}>
+                  <li key={item.mainText + "-" + item.lat + "," + item.lon + "-" + i}>
+                    <button type="button" role="option" aria-selected={false} onClick={() => goToResult(item)}>
                       <span className="search-suggestion-icon" aria-hidden="true">⌖</span>
                       <span className="search-suggestion-copy">
                         <strong>{item.mainText || item.display_name.split(",")[0]}</strong>
