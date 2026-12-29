@@ -1334,3 +1334,269 @@ h1 em { color: #8b693f; }
   min-height: 28px;
   font-size: 8px;
 }
+
+
+/* Search nearby bars and outdoor seating by their predicted sun exposure. */
+.terrace-finder-card {
+  padding: 0 0 19px;
+  margin: 0 0 19px;
+  border-bottom: 1px solid var(--line);
+}
+.terrace-finder-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.terrace-finder-heading > .section-index { padding-top: 2px; }
+.terrace-finder-heading > div { display: flex; flex-direction: column; gap: 4px; }
+.terrace-finder-heading strong {
+  color: #435148;
+  font: 600 9px var(--mono);
+  letter-spacing: .1em;
+}
+.terrace-finder-heading small {
+  color: #718076;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.terrace-filter-label {
+  display: block;
+  margin-bottom: 7px;
+  color: #758178;
+  font: 8px var(--mono);
+  letter-spacing: .08em;
+}
+.terrace-exposure-options,
+.terrace-mode-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.terrace-exposure-options button,
+.terrace-mode-options button {
+  min-width: 0;
+  min-height: 35px;
+  padding: 0 6px;
+  border: 1px solid #e1e4dc;
+  border-radius: 5px;
+  background: #fafaf7;
+  color: #627067;
+  font-size: 9px;
+  font-weight: 600;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+.terrace-exposure-options button span { margin-right: 3px; font-size: 13px; }
+.terrace-exposure-options button.is-active {
+  border-color: #b7c8b7;
+  background: #eef4ea;
+  color: #365b40;
+}
+.terrace-exposure-options button.is-active.is-sun {
+  border-color: #e6d0a9;
+  background: #fbf3e5;
+  color: #8a6537;
+}
+.terrace-exposure-options button.is-active.is-shade {
+  border-color: #c4d4de;
+  background: #edf4f7;
+  color: #456b80;
+}
+.terrace-filter-row {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  gap: 10px;
+  margin-top: 14px;
+}
+.terrace-filter-group { min-width: 0; }
+.terrace-filter-group select {
+  width: 100%;
+  height: 35px;
+  padding: 0 8px;
+  border: 1px solid #e1e4dc;
+  border-radius: 5px;
+  background: #fafaf7;
+  color: #45554a;
+  font-size: 10px;
+}
+.terrace-mode-options { grid-template-columns: 1fr 1fr; }
+.terrace-mode-options button { min-height: 35px; }
+.terrace-mode-options button.is-active {
+  border-color: #b7c8b7;
+  background: #eef4ea;
+  color: #365b40;
+}
+.terrace-moment-note {
+  margin: 8px 0 11px;
+  color: #808a81;
+  font-size: 8px;
+  line-height: 1.5;
+}
+.terrace-search-button {
+  width: 100%;
+  min-height: 41px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--green);
+  color: #fffefa;
+  font-size: 10px;
+  font-weight: 600;
+  transition: background .18s ease, opacity .18s ease;
+}
+.terrace-search-button:hover { background: #365447; }
+.terrace-search-button:disabled { opacity: .58; cursor: wait; }
+.terrace-search-button > span:first-child { color: #e5bc7e; font-size: 15px; }
+.terrace-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ffffff50;
+  border-top-color: #fffefa;
+  border-radius: 50%;
+  animation: terrace-spin .75s linear infinite;
+}
+@keyframes terrace-spin { to { transform: rotate(360deg); } }
+.terrace-search-message {
+  margin: 10px 0 0;
+  color: #617267;
+  font-size: 9px;
+  line-height: 1.55;
+}
+.terrace-search-message.is-loading { color: #916d3f; }
+.terrace-results-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 13px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #ecece6;
+}
+.terrace-results-header > div { display: flex; flex-direction: column; gap: 3px; }
+.terrace-results-header strong { color: #425348; font: 600 10px var(--display); }
+.terrace-results-header small { color: #818b82; font: 7px var(--mono); line-height: 1.4; }
+.terrace-results-header > button {
+  border: 0;
+  background: transparent;
+  color: #8b6a43;
+  font-size: 8px;
+}
+.terrace-results-list { display: flex; flex-direction: column; gap: 7px; }
+.terrace-result {
+  overflow: hidden;
+  border: 1px solid #e8e9e2;
+  border-radius: 6px;
+  background: #fffefa;
+}
+.terrace-result.is-selected {
+  border-color: #b5c7b5;
+  box-shadow: 0 0 0 1px #b5c7b540;
+}
+.terrace-result-main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 10px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.terrace-result-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #edf4ea;
+  color: #426747;
+  font: 7px var(--mono);
+  letter-spacing: .06em;
+}
+.terrace-result-status.is-shade {
+  background: #edf3f7;
+  color: #456b80;
+}
+.terrace-result-status.is-mixed {
+  background: #f7f1e7;
+  color: #806b48;
+}
+.terrace-result-status.is-unknown {
+  background: #f0f0ec;
+  color: #6d766d;
+}
+.terrace-result-main > strong {
+  color: #35463b;
+  font: 600 11px var(--display);
+  line-height: 1.35;
+}
+.terrace-result-meta {
+  color: #748077;
+  font-size: 8px;
+}
+.terrace-result-sun {
+  color: #5b6d60;
+  font-size: 8px;
+  line-height: 1.4;
+}
+.terrace-result-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid #f0f0eb;
+  background: #fbfbf8;
+  color: #8a948a;
+  font-size: 7px;
+}
+.terrace-result-foot a {
+  color: #856440;
+  text-decoration: none;
+  font: 8px var(--mono);
+}
+.terrace-result-warning,
+.terrace-result-source {
+  margin: 0;
+  padding: 0 10px 7px;
+  color: #7a6a4e;
+  font-size: 7px;
+  line-height: 1.5;
+}
+.terrace-result-source { color: #929b91; font-size: 6px; }
+.terrace-show-more {
+  min-height: 32px;
+  border: 1px solid #dfe5dc;
+  border-radius: 5px;
+  background: #f7faf5;
+  color: #45614c;
+  font-size: 8px;
+  font-weight: 600;
+}
+.terrace-no-match,
+.terrace-data-note {
+  margin: 9px 0 0;
+  color: #7a867d;
+  font-size: 8px;
+  line-height: 1.55;
+}
+.terrace-data-note {
+  padding-top: 8px;
+  border-top: 1px solid #eeefe9;
+  color: #919990;
+  font-size: 7px;
+}
+@media (max-width: 760px) {
+  .terrace-finder-card { padding-bottom: 17px; margin-bottom: 17px; }
+  .terrace-exposure-options button,
+  .terrace-mode-options button,
+  .terrace-filter-group select { min-height: 42px; font-size: 10px; }
+  .terrace-search-button { min-height: 47px; font-size: 11px; }
+  .terrace-result-main { padding: 12px; }
+  .terrace-result-main > strong { font-size: 12px; }
+}
