@@ -200,8 +200,11 @@ export function analyseAreaSunExposure(inputRing:number[][],buildings:BuildingFe
     terrainRayCoveragePercent:terrainRayEvaluations>0
       ? (terrainRayCoveredEvaluations/terrainRayEvaluations)*100
       : 0,
-    vegetationShadeNowPercent:vegetationRayEvaluations>0
-      ? (vegetationShadeNow/samples.length)*100
+    vegetationShadeNowPercent:vegetationRayCoveredEvaluations>0
+      ? (vegetationShadeNow/vegetationRayCoveredEvaluations)*100
+      : 0,
+    vegetationRayCoveragePercent:vegetationRayEvaluations>0
+      ? (vegetationRayCoveredEvaluations/vegetationRayEvaluations)*100
       : 0,
     terrainResolutionMeters:surface?.dsm.cellsize ?? 0
   };
