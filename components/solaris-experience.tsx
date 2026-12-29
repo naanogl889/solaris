@@ -484,7 +484,17 @@ export default function SolarisExperience() {
           };
 
           const shadowSource = map.getSource("solaris-shadows") as GeoJSONSource;
+          let shadowFrame = 0;
           const redrawShadowRaster = () => {
+            // Coalesce bursts (time scrubbing, playback) into one redraw
+            // per animation frame instead of rebuilding geometry per tick.
+            if (shadowFrame) return;
+            shadowFrame = requestAnimationFrame(() => {
+              shadowFrame = 0;
+              redrawShadowNow();
+            });
+          };
+          const redrawShadowNow = () => {
             const shadowGeometry = makeShadowSweepCollection(
               buildingsRef.current,
               solarRef.current ?? getSolarMetrics(new Date(Number.NaN), 0, 0),
@@ -1657,6 +1667,20 @@ export default function SolarisExperience() {
                         ? "CALCULANDO SOMBRAS…"
                         : "SIN GEOMETRÍAS DE SOMBRA"}
             </span>
+          </div>
+          <div className="map-time-bar" aria-label="Cambiar la hora del día">
+            <button type="button" className="map-time-now" onClick={setCurrentMoment}>Ahora</button>
+            <span className="map-time-value" aria-hidden="true">{time}</span>
+            <input
+              type="range" min="0" max="1435" step="5" value={sliderMinutes}
+              aria-label="Hora del día" aria-valuetext={`${time}, hora local`}
+              style={{ "--slider-progress": `${sliderProgress}%` } as CSSProperties}
+              onChange={(event) => { setTime(clockFromMinutes(Number(event.target.value))); setPlaying(false); }}
+            />
+            <button type="button" className="map-time-play" onClick={() => setPlaying((v) => !v)}
+              aria-pressed={playing} aria-label={playing ? "Pausar recorrido del sol" : "Ver movimiento del sol"}>
+              {playing ? "Ⅱ" : "▶"}
+            </button>
           </div>
           <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap · © IGN/CNIG (CC BY 4.0)</div>
         </div>

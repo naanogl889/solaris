@@ -1672,3 +1672,21 @@ h1 em { color: #8b693f; }
   .terrace-result-links a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px; font-size: 14px; }
   select, input[type="date"] { min-height: 48px; font-size: 16px !important; }
 }
+
+/* Barra de hora sobre el mapa (móvil) */
+.map-time-bar { display: none; }
+@media (max-width: 760px) {
+  .map-time-bar { position: absolute; z-index: 7; left: 10px; right: 10px;
+    bottom: calc(104px + env(safe-area-inset-bottom));
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(255,254,248,.96); border: 1px solid #e6e2d4; border-radius: 16px;
+    padding: 8px 12px; box-shadow: 0 8px 26px rgba(50,40,15,.16); backdrop-filter: blur(10px); }
+  .map-time-bar input[type="range"] { flex: 1; height: 40px; min-width: 0; }
+  .map-time-value { font: 700 17px var(--display); font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; }
+  .map-time-now { min-height: 44px; padding: 0 12px; border: 0; border-radius: 11px;
+    background: #f3e8cf; color: #7a5a17; font-weight: 700; font-size: 14px; }
+  .map-time-play { min-width: 44px; min-height: 44px; border: 0; border-radius: 11px;
+    background: #284638; color: #fff; font-size: 15px; }
+  .map-legend-chip { bottom: calc(172px + env(safe-area-inset-bottom)); }
+  .first-visit-hint { bottom: calc(222px + env(safe-area-inset-bottom)); }
+}
