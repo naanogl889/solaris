@@ -168,7 +168,7 @@ const PLACE_CATEGORIES: Array<{ pattern: RegExp; category: PlaceCategory }> = [
 ];
 
 function splitAreaSuffix(query: string): { term: string; area: string } {
-  const match = query.trim().match(/^(.+?)\\s+(?:en|por|cerca de|near)\\s+(.+)$/i);
+  const match = query.trim().match(/^(.+?)\s+(?:en|por|cerca de|near)\s+(.+)$/i);
   return match
     ? { term: match[1].trim(), area: match[2].trim() }
     : { term: query.trim(), area: "" };
@@ -229,7 +229,7 @@ async function searchOverpassCategory(
       : 9000;
   const filters = category.tags.map((tag) =>
     'nwr(around:' + radius + ',' + lat + ',' + lng + ')["' + tag.key + '"~"^(' + tag.value + ')$"];'
-  ).join("\\n");
+  ).join("\n");
   const query = "[out:json][timeout:8];(" + filters + ");out center tags 60;";
 
   for (const endpoint of [
