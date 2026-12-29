@@ -55,6 +55,7 @@ type GooglePlacesLocation = {
 
 type GooglePlacesEntry = {
   id?: string;
+  displayName?: string;
   location?: GooglePlacesLocation;
 };
 
@@ -1242,6 +1243,7 @@ export default function SolarisExperience() {
     secondaryText?: string;
   }) => {
     setSuggestions([]);
+    setSearchStatus("");
     const lng = Number(result.lon);
     const lat = Number(result.lat);
     if (!Number.isFinite(lng) || !Number.isFinite(lat) || !mapRef.current) {
@@ -1352,7 +1354,7 @@ export default function SolarisExperience() {
             bearing: 0,
             duration: 1200
           });
-          setPlaceName("Ubicación seleccionada");
+          setPlaceName(selectedPlace?.displayName || "Ubicación seleccionada");
           setSelectedLocation({ lat, lng });
           setSelectedPoint({ lng, lat });
           setSearch("");
