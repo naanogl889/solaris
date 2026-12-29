@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Solaris", statusBarStyle: "default" },
   category: "technology",
-  icons: { icon: [{ url: "/icon", type: "image/png", sizes: "512x512" }], apple: [{ url: "/apple-icon", type: "image/png", sizes: "180x180" }] },
+  icons: { icon: [{ url: "/icon-192", type: "image/png", sizes: "192x192" }, { url: "/icon", type: "image/png", sizes: "512x512" }], apple: [{ url: "/apple-icon", type: "image/png", sizes: "180x180" }] },
   openGraph: {
     type: "website",
     locale: "es_ES",
