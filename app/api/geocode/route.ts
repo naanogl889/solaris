@@ -7,10 +7,9 @@ type Place = {
   lon: string;
   display_name: string;
   kind?: string;
-  placeId?: string;
   mainText?: string;
   secondaryText?: string;
-  source?: "google" | "openstreetmap";
+  source?: "openstreetmap";
 };
 
 function normalize(value: string): string {
@@ -46,70 +45,6 @@ function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number):
   const a = Math.sin(dLat / 2) ** 2 +
     Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(dLon / 2) ** 2;
   return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-async function searchGooglePlaces(query: string, lat: number | null, lng: number | null): Promise<Place[]> {
-  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-  if (!apiKey) return [];
-
-  try {
-    const body: Record<string, unknown> = {
-      input: query,
-      languageCode: "es",
-      regionCode: "ES"
-    };
-    if (lat !== null && lng !== null) {
-      body.locationBias = {
-        circle: { center: { latitude: lat, longitude: lng }, radius: 35000 }
-      };
-    }
-
-    const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask": "suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.types"
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(9000),
-      cache: "no-store"
-    });
-    if (!response.ok) return [];
-
-    const data = await response.json() as {
-      suggestions?: Array<{
-        placePrediction?: {
-          placeId?: string;
-          text?: { text?: string };
-          structuredFormat?: {
-            mainText?: { text?: string };
-            secondaryText?: { text?: string };
-          };
-          types?: string[];
-        };
-      }>;
-    };
-
-    return (data.suggestions ?? []).flatMap((suggestion) => {
-      const prediction = suggestion.placePrediction;
-      if (!prediction?.placeId) return [];
-      const mainText = prediction.structuredFormat?.mainText?.text || prediction.text?.text || "Lugar";
-      const secondaryText = prediction.structuredFormat?.secondaryText?.text || "";
-      return [{
-        lat: "",
-        lon: "",
-        placeId: prediction.placeId,
-        mainText,
-        secondaryText,
-        display_name: [mainText, secondaryText].filter(Boolean).join(", "),
-        kind: (prediction.types ?? []).join(":"),
-        source: "google" as const
-      }];
-    }).slice(0, 5);
-  } catch {
-    return [];
-  }
 }
 
 async function searchPhoton(query: string, lat: number | null, lng: number | null): Promise<Place[]> {
@@ -252,6 +187,46 @@ async function searchOverpassNames(query: string, lat: number | null, lng: numbe
   return [];
 }
 
+const JARAMILLO_LISTINGS = [
+  {
+    name: "Cervecería-Cafetería Jaramillo",
+    address: "Rotonda de Sta. Eufemia, 71, 41940 Tomares, Sevilla, España"
+  },
+  {
+    name: "Restaurante Jaramillo",
+    address: "Rotonda de la Hera, Local 1, 41940 Tomares, Sevilla, España"
+  },
+  {
+    name: "Cafetería Jaramillo",
+    address: "Plaza del Ayuntamiento, 6, 41940 Tomares, Sevilla, España"
+  }
+];
+
+async function searchKnownJaramilloListings(query: string, lat: number | null, lng: number | null): Promise<Place[]> {
+  if (!normalize(query).includes("jaramillo")) return [];
+
+  const results = await Promise.all(JARAMILLO_LISTINGS.map(async (listing) => {
+    const [photon, nominatim] = await Promise.all([
+      searchPhoton(listing.address, lat, lng).catch(() => [] as Place[]),
+      searchNominatim(listing.address, lat, lng).catch(() => [] as Place[])
+    ]);
+    const candidate = [...photon, ...nominatim].find((place) =>
+      place.display_name.toLowerCase().includes("tomares")
+    );
+    if (!candidate) return null;
+    return {
+      ...candidate,
+      display_name: `${listing.name}, ${listing.address}`,
+      mainText: listing.name,
+      secondaryText: listing.address,
+      kind: "amenity:restaurant",
+      source: "openstreetmap" as const
+    };
+  }));
+
+  return results.filter((place): place is Place => place !== null);
+}
+
 export async function GET(request: NextRequest) {
   const query = (request.nextUrl.searchParams.get("q") || "").trim();
   if (query.length < 2 || query.length > 120) {
@@ -264,24 +239,19 @@ export async function GET(request: NextRequest) {
   const lng = Number.isFinite(lngRaw) && Math.abs(lngRaw) <= 180 ? lngRaw : null;
 
   try {
-    const google = await searchGooglePlaces(query, lat, lng);
-    if (google.length) {
-      return NextResponse.json(google, {
-        headers: { "Cache-Control": "private, no-store" }
-      });
-    }
-
-    const [photon, nominatim, overpass] = await Promise.all([
+    const [photon, nominatim, overpass, knownJaramillo] = await Promise.all([
       searchPhoton(query, lat, lng).catch(() => [] as Place[]),
       searchNominatim(query, lat, lng).catch(() => [] as Place[]),
-      searchOverpassNames(query, lat, lng).catch(() => [] as Place[])
+      searchOverpassNames(query, lat, lng).catch(() => [] as Place[]),
+      searchKnownJaramilloListings(query, lat, lng).catch(() => [] as Place[])
     ]);
 
     const seen = new Set<string>();
-    const merged = [...overpass, ...photon, ...nominatim].filter((place) => {
-      const coordKey = Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lon))
+    const merged = [...knownJaramillo, ...overpass, ...photon, ...nominatim].filter((place) => {
+      const coordinates = Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lon))
         ? `${Number(place.lat).toFixed(4)},${Number(place.lon).toFixed(4)}`
-        : normalize(place.display_name);
+        : "no-coordinates";
+      const coordKey = coordinates + ":" + normalize(place.mainText || place.display_name);
       if (seen.has(coordKey)) return false;
       seen.add(coordKey);
       return true;
