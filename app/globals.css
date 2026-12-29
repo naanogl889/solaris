@@ -1746,7 +1746,7 @@ h1 em { color: #8b693f; }
 .google-places-results {
   width: 100%;
   margin-top: 8px;
-  overflow: hidden;
+  overflow: visible;
   color-scheme: light;
 }
 .google-places-results[hidden] {
@@ -1769,4 +1769,20 @@ h1 em { color: #8b693f; }
 @media (max-width: 760px) {
   .google-places-heading { font-size: 10px; }
   .google-places-results { margin-top: 10px; }
+}
+
+
+/* Search feedback stays next to the search field, not buried in map-data status. */
+.search-status {
+  margin: 8px 2px 0;
+  color: #526b58;
+  font: 10px/1.45 var(--sans);
+}
+.search-status[role="status"] {
+  min-height: 1.4em;
+}
+@media (max-width: 760px) {
+  .search-status { font-size: 13px; margin-top: 10px; }
+  /* Keep the map's own attribution clear of the floating time slider. */
+  .map-credit { bottom: calc(168px + env(safe-area-inset-bottom)) !important; right: 12px; z-index: 4; }
 }
