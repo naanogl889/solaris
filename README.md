@@ -138,3 +138,21 @@ El informe incluye matriz de confusión, precisión, recall, especificidad, bala
 ## Datos y atribución
 
 Los datos de OpenStreetMap están sujetos a la licencia ODbL y requieren atribución. Los conjuntos oficiales del IGN/CNIG y Catastro deberán integrarse respetando sus condiciones específicas de uso y atribución.
+
+## Búsqueda opcional con Google Maps
+
+SOLARIS conserva la búsqueda gratuita de OpenStreetMap/Nominatim como alternativa.
+Para probar los resultados oficiales de Google Places, genera una **Maps Demo Key**
+con una cuenta personal de Google y añádela a `.env.local` como
+`NEXT_PUBLIC_GOOGLE_MAPS_DEMO_KEY`. En Vercel, configura esa misma variable en
+las variables de entorno de producción y vuelve a desplegar.
+
+La clave de demostración no requiere tarjeta ni cuenta de facturación y permite
+hasta 100 solicitudes diarias por cada API compatible. Al llegar al límite,
+las solicitudes se pausan hasta el día siguiente y no generan cargos. Es una
+opción para pruebas y prototipos, no para producción; tampoco incluye fotos ni
+reseñas aportadas por usuarios. SOLARIS utiliza el Places UI Kit para mostrar
+los resultados de Google junto al visor cartográfico propio y mantiene
+OpenStreetMap como alternativa gratuita.
+
+Guía oficial: https://developers.google.com/maps/documentation/javascript/demo-key
