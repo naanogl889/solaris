@@ -1241,7 +1241,6 @@ export default function SolarisExperience() {
         lat: string;
         lon: string;
         display_name: string;
-        placeId?: string;
         mainText?: string;
         secondaryText?: string;
       }>;
