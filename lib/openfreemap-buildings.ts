@@ -23,7 +23,10 @@ export const OPENFREEMAP_BUILDING_LAYER = {
     ["<", ["to-number", ["get", "render_min_height"]], ["to-number", ["get", "render_height"]]]
   ],
   paint: {
-    "fill-extrusion-color": ["coalesce", ["get", "colour"], "#d7d4cb"],
+    "fill-extrusion-color": ["coalesce", ["get", "colour"],
+      ["interpolate", ["linear"], ["to-number", ["get", "render_height"]],
+        0, "#e8e0d2", 10, "#e2d7c4", 25, "#d8c9ae", 60, "#cbb894"]],
+    "fill-extrusion-roof-color": ["coalesce", ["get", "roof:colour"], "#b98a6b"],
     "fill-extrusion-height": [
       "interpolate",
       ["linear"],
@@ -42,9 +45,12 @@ export const OPENFREEMAP_BUILDING_LAYER = {
       OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM,
       ["to-number", ["get", "render_min_height"]]
     ],
-    "fill-extrusion-opacity": 0.94,
+    "fill-extrusion-opacity": 1,
     "fill-extrusion-vertical-gradient": true,
-    "fill-extrusion-ambient-occlusion-wall-intensity": 0.24
+    "fill-extrusion-ambient-occlusion-wall-intensity": 0.35,
+    "fill-extrusion-ambient-occlusion-wall-radius": 6,
+    "fill-extrusion-ambient-occlusion-ground-intensity": 0.3,
+    "fill-extrusion-ambient-occlusion-ground-radius": 8
   }
 };
 
@@ -58,12 +64,10 @@ export const DETAILED_OSM_BUILDING_LAYER = {
   },
   paint: {
     "fill-extrusion-color": [
-      "match",
-      ["get", "heightSource"],
-      "tag", "#c5c2b9",
-      "levels", "#d0cdc4",
-      "#d9d6ce"
+      "interpolate", ["linear"], ["to-number", ["get", "height"]],
+      0, "#e8e0d2", 10, "#e2d7c4", 25, "#d8c9ae", 60, "#cbb894"
     ],
+    "fill-extrusion-roof-color": "#b98a6b",
     "fill-extrusion-height": [
       "interpolate",
       ["linear"],
@@ -82,9 +86,12 @@ export const DETAILED_OSM_BUILDING_LAYER = {
       OPENFREEMAP_3D_BUILDING_FULL_HEIGHT_ZOOM,
       ["coalesce", ["to-number", ["get", "minHeight"]], 0]
     ],
-    "fill-extrusion-opacity": 0.94,
+    "fill-extrusion-opacity": 1,
     "fill-extrusion-vertical-gradient": true,
-    "fill-extrusion-ambient-occlusion-wall-intensity": 0.24
+    "fill-extrusion-ambient-occlusion-wall-intensity": 0.35,
+    "fill-extrusion-ambient-occlusion-wall-radius": 6,
+    "fill-extrusion-ambient-occlusion-ground-intensity": 0.3,
+    "fill-extrusion-ambient-occlusion-ground-radius": 8
   }
 };
 
