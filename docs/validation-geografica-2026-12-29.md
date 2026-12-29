@@ -38,7 +38,7 @@ Los tiempos corresponden a consultas reales de Preview. Alguna llamada necesitó
 | Zona | Teselas NPC02 leídas | Huellas OSM cargadas |
 |---|---:|---:|
 | Ciudad Aljarafe | 4 | 854 |
-| Metromar I | 4 | 46 |
+| Trama residencial al suroeste de Metromar | 4 | 46 |
 | Navarro Caro | 2 | 143 |
 | Plaza de la Constitución | 1 | 160 |
 | Parque Central (coordenada corregida) | 4 | 186 |
@@ -48,7 +48,7 @@ Los tiempos corresponden a consultas reales de Preview. Alguna llamada necesitó
 
 - Tiempo total de análisis por zona: aproximadamente **2,0–6,3 s**; Parque Central en la coordenada corregida respondió en 3,5–4,9 s.
 - Lectura de COG para el mosaico: aproximadamente **1,9–4,4 s**.
-- Cálculo del análisis de área: **3–154 ms**.
+- Cálculo del análisis de área: **3–158 ms**.
 - La recuperación de COG es el principal coste de latencia; el cálculo geométrico/solar no lo es.
 - Hubo respuestas 503 transitorias en algunas llamadas a Overpass/CDN; al reintentar secuencialmente los casos terminaron respondiendo. No se debe ocultar este comportamiento: se recomienda mantener el cacheado de edificios y observar errores de origen.
 
@@ -58,14 +58,14 @@ Los tiempos corresponden a consultas reales de Preview. Alguna llamada necesitó
 
 - **Plaza de la Constitución:** 96,9 % de cobertura del terreno y 96,8 % de rayos completos.
 - **Olivar del Zaudín:** 100 % en ambos indicadores.
-- **Metromar I:** más del 92 % de terreno y alrededor del 89 % de rayos completos.
+- **Trama residencial al suroeste de Metromar:** más del 92 % de terreno y alrededor del 89 % de rayos completos.
 
 Son buenas zonas para iniciar una validación de campo, escogiendo puntos públicos y despejados.
 
 ### 2. Huecos prioritarios
 
 - **Navarro Caro:** 76,2 % de cobertura del terreno y rayos. Requiere inspección espacial de la máscara de cobertura; probar puntos alternativos de acera/calzada, no solo el centro geométrico.
-- **Ciudad Aljarafe y Parque Central:** cobertura del terreno completa, pero solo 81–85 % de rayos solares completos. Hay que localizar si los huecos están en el borde del buffer de 400 m o dentro de las propias teselas.
+- **Ciudad Aljarafe:** cobertura del terreno completa, pero 83,2–84,9 % de rayos solares completos. **Parque Central (coordenada corregida):** terreno 100 % y 87,5–89,2 % de rayos completos. En ambos casos hay que localizar si los huecos están en el borde del buffer de 400 m o dentro de las propias teselas. El punto central de Parque Central fue rechazado por falta de cobertura continua del rayo, aunque el área sí se pudo analizar.
 - No se debe rellenar una celda sin datos con “cielo despejado”. El sistema debe seguir marcando cobertura incompleta y usando el fallback OSM en áreas, o rechazando el punto cuando el rayo no pueda validarse.
 
 ### 3. Optimizaciones implementadas en la rama
