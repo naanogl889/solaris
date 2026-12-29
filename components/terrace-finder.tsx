@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export type TerraceExposure = "sun" | "shade" | "mixed" | "unknown";
 
@@ -90,6 +90,15 @@ export default function TerraceFinder({
   const [message, setMessage] = useState("");
   const [searchedAt, setSearchedAt] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const lastViewerMoment = useRef(selectedDateTime.getTime());
+
+  useEffect(() => {
+    const nextMoment = selectedDateTime.getTime();
+    if (Number.isFinite(nextMoment) && nextMoment !== lastViewerMoment.current) {
+      lastViewerMoment.current = nextMoment;
+      setMode("viewer");
+    }
+  }, [selectedDateTime]);
 
   const visibleResults = useMemo(
     () => results.filter((result) => terraceMatchesFilter(result.exposure, filter)),
@@ -198,7 +207,7 @@ export default function TerraceFinder({
       <p className="terrace-moment-note">
         {mode === "now"
           ? "Se consulta el instante exacto en el que pulses buscar."
-          : "Se utiliza la fecha y hora que has elegido arriba en el visor."}
+          : "Visor: " + formatMoment(selectedDateTime.toISOString()) + " · Europe/Madrid."}
       </p>
       <button type="button" className="terrace-search-button" onClick={runSearch} disabled={loading}>
         {loading ? <><span className="terrace-spinner" /> Calculando terrazas…</> : <><span aria-hidden="true">⌕</span> Buscar terrazas en esta zona</>}
@@ -224,6 +233,8 @@ export default function TerraceFinder({
                 <span className={"terrace-result-status is-" + result.exposure}>{exposureLabel(result.exposure)}</span>
                 <strong>{result.name}</strong>
                 <span className="terrace-result-meta">{result.category} · {formatDistance(result.distanceMeters)}</span>
+                {result.address && <span className="terrace-result-meta">{result.address}</span>}
+                {result.openingHours && <span className="terrace-result-meta">Horario OSM: {result.openingHours} · no verificado en directo</span>}
                 <span className="terrace-result-sun">
                   {result.sunlitPercent === null
                     ? "Exposición no verificable"
@@ -232,13 +243,17 @@ export default function TerraceFinder({
               </button>
               <div className="terrace-result-foot">
                 <span>{result.mappedOutdoorArea ? "Terraza cartografiada" : "Ubicación aproximada"}</span>
-                <a href={result.osmUrl} target="_blank" rel="noreferrer">OSM ↗</a>
+                <span className="terrace-result-links">
+                  <a href={"https://www.google.com/maps/dir/?api=1&destination=" + result.latitude + "," + result.longitude} target="_blank" rel="noreferrer">Cómo llegar ↗</a>
+                  {result.website && <a href={result.website} target="_blank" rel="noreferrer">Web ↗</a>}
+                  <a href={result.osmUrl} target="_blank" rel="noreferrer">OSM</a>
+                </span>
               </div>
               {result.vegetationPotentialPercent !== null && result.vegetationPotentialPercent >= 20 && (
                 <p className="terrace-result-warning">Posible sombra de árboles en {Math.round(result.vegetationPotentialPercent)}% de las muestras con rayo vegetal completo.</p>
               )}
               {result.exposure === "unknown" && result.reason && <p className="terrace-result-warning">{result.reason}</p>}
-              <p className="terrace-result-source">{result.modelSource}</p>
+              <p className="terrace-result-source">{result.modelSource} · Cobertura LiDAR: {Math.round(result.lidarCoveragePercent)}%</p>
             </article>
           ))}
           {visibleResults.length > 5 && (
