@@ -83,5 +83,7 @@ describe("area sunlight analysis",()=>{
   assert.equal(result.terrainCoveragePercent,100);
   assert.equal(result.sunlitNowPercent,100,"vegetation must not be treated as an opaque building wall");
   assert.ok(result.vegetationShadeNowPercent>0,"canopy interception is reported separately as potential filtered shade");
+  assert.equal(result.vegetationRayCoveragePercent,100,"the test vegetation rays have complete LiDAR coverage");
+  assert.equal(result.vegetationShadeNowPercent,100,"the vegetation shade percentage uses complete vegetation rays as its denominator");
  });
 });
