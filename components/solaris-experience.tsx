@@ -29,6 +29,7 @@ import {
   type BuildingFeature,
   type FeatureCollection
 } from "@/lib/solar";
+import TerraceFinder, { type TerraceResult } from "@/components/terrace-finder";
 
 const SEVILLE = { lng: -5.9915, lat: 37.3886 };
 const EMPTY_GEOJSON: FeatureCollection = EMPTY_FEATURES;
@@ -209,6 +210,9 @@ export default function SolarisExperience() {
   const [mapMessage, setMapMessage] = useState("Preparando el mapa de Sevilla…");
   const [placeName, setPlaceName] = useState("Sevilla, España");
   const [selectedLocation, setSelectedLocation] = useState(SEVILLE);
+  const [mapCenter, setMapCenter] = useState(SEVILLE);
+  const [terraceMapResults, setTerraceMapResults] = useState<TerraceResult[]>([]);
+  const [selectedTerraceId, setSelectedTerraceId] = useState<string | null>(null);
   const [dataUpdated, setDataUpdated] = useState(false);
   const [shadowComponentCount, setShadowComponentCount] = useState(0);
   const [selectedPoint, setSelectedPoint] = useState<{ lng: number; lat: number } | null>(null);
@@ -385,6 +389,10 @@ export default function SolarisExperience() {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] } as never
           });
+          map.addSource("solaris-terraces", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: [] } as never
+          });
           // Official IGN/CNIG reference services. These visual layers are from
           // the first PNOA-LiDAR coverage; the analysis uses numeric WCS data.
           map.addSource("solaris-terrain-reference", {
@@ -521,6 +529,44 @@ export default function SolarisExperience() {
               "circle-stroke-color": "#23694f",
               "circle-stroke-width": 2
             }
+          });
+
+          map.addLayer({
+            id: "solaris-terraces-points",
+            type: "circle",
+            source: "solaris-terraces",
+            paint: {
+              "circle-radius": ["case", ["boolean", ["get", "selected"], false], 10, 7],
+              "circle-color": [
+                "match", ["get", "exposure"],
+                "sun", "#d9a255",
+                "shade", "#547d8c",
+                "mixed", "#a78e5d",
+                "#8b9990"
+              ],
+              "circle-stroke-color": "#fffefa",
+              "circle-stroke-width": 2.5,
+              "circle-opacity": 0.98
+            }
+          });
+          map.on("click", "solaris-terraces-points", (event) => {
+            const feature = event.features?.[0];
+            const coordinates = (feature?.geometry as { coordinates?: unknown } | undefined)?.coordinates;
+            const properties = (feature?.properties ?? {}) as Record<string, unknown>;
+            const lng = Array.isArray(coordinates) ? Number(coordinates[0]) : Number.NaN;
+            const lat = Array.isArray(coordinates) ? Number(coordinates[1]) : Number.NaN;
+            const id = String(properties.id ?? "");
+            if (!id || !Number.isFinite(lng) || !Number.isFinite(lat)) return;
+            setSelectedTerraceId(id);
+            setSelectedPoint({ lng, lat });
+            setSelectedLocation({ lng, lat });
+            setMobilePanelOpen(true);
+          });
+          map.on("mouseenter", "solaris-terraces-points", () => {
+            map.getCanvas().style.cursor = "pointer";
+          });
+          map.on("mouseleave", "solaris-terraces-points", () => {
+            map.getCanvas().style.cursor = "crosshair";
           });
 
           map.getCanvas().style.cursor = "crosshair";
@@ -680,6 +726,8 @@ export default function SolarisExperience() {
           loadBuildingsRef.current = (force) => { void loadBuildings(force); };
           void loadBuildings(true);
           map.on("moveend", () => {
+            const centre = map.getCenter();
+            setMapCenter({ lng: centre.lng, lat: centre.lat });
             redrawShadowRaster();
             void loadBuildings(false);
           });
@@ -768,6 +816,27 @@ export default function SolarisExperience() {
       : { type: "FeatureCollection", features: [] };
     (map.getSource("solaris-selection") as GeoJSONSource).setData(selection as never);
   }, [selectedPoint]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getSource("solaris-terraces")) return;
+    const features = terraceMapResults.map((result) => ({
+      type: "Feature",
+      id: result.id,
+      geometry: {
+        type: "Point",
+        coordinates: [result.longitude, result.latitude]
+      },
+      properties: {
+        id: result.id,
+        exposure: result.exposure,
+        selected: result.id === selectedTerraceId
+      }
+    }));
+    (map.getSource("solaris-terraces") as GeoJSONSource).setData({
+      type: "FeatureCollection", features
+    } as never);
+  }, [terraceMapResults, selectedTerraceId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1318,6 +1387,28 @@ export default function SolarisExperience() {
               <span className="step-note">+15 MIN / 0,85 S</span>
             </div>
           </div>
+
+          <TerraceFinder
+            center={mapCenter}
+            selectedDateTime={selectedDateTime}
+            onResultsChange={(results) => {
+              setTerraceMapResults(results);
+              setSelectedTerraceId(null);
+            }}
+            selectedResultId={selectedTerraceId}
+            onFocusResult={(result) => {
+              setSelectedTerraceId(result.id);
+              setSelectedPoint({ lng: result.longitude, lat: result.latitude });
+              setSelectedLocation({ lng: result.longitude, lat: result.latitude });
+              mapRef.current?.flyTo({
+                center: [result.longitude, result.latitude],
+                zoom: 18,
+                pitch: 48,
+                duration: 900
+              });
+              setMobilePanelOpen(true);
+            }}
+          />
 
           <div className="sun-card">
             <div className="sun-card-top">
