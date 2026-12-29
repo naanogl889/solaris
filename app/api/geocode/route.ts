@@ -165,7 +165,9 @@ const JARAMILLO_LISTINGS = [
 ];
 
 async function searchKnownJaramilloListings(query: string, lat: number | null, lng: number | null): Promise<Place[]> {
-  if (!normalize(query).includes("jaramillo")) return [];
+  if (!normalize(query).includes("jaramillo") || lat === null || lng === null) return [];
+  // Only surface these Tomares businesses when the map is nearby.
+  if (distanceMeters(lat, lng, 37.374, -6.045) > 40000) return [];
 
   const results = await Promise.all(JARAMILLO_LISTINGS.map(async (listing) => {
     let candidate: Place | undefined;
@@ -190,8 +192,8 @@ async function searchKnownJaramilloListings(query: string, lat: number | null, l
 
 export async function GET(request: NextRequest) {
   const query = (request.nextUrl.searchParams.get("q") || "").trim();
-  if (query.length < 2 || query.length > 120) {
-    return NextResponse.json({ error: "Introduce una búsqueda de entre 2 y 120 caracteres." }, { status: 400 });
+  if (query.length < 3 || query.length > 120) {
+    return NextResponse.json({ error: "Introduce una búsqueda de entre 3 y 120 caracteres." }, { status: 400 });
   }
 
   const latRaw = Number(request.nextUrl.searchParams.get("lat"));
@@ -200,11 +202,14 @@ export async function GET(request: NextRequest) {
   const lng = Number.isFinite(lngRaw) && Math.abs(lngRaw) <= 180 ? lngRaw : null;
 
   try {
-    const [photon, overpass, knownJaramillo] = await Promise.all([
-      searchPhoton(query, lat, lng).catch(() => [] as Place[]),
-      searchOverpassNames(query, lat, lng).catch(() => [] as Place[]),
-      searchKnownJaramilloListings(query, lat, lng).catch(() => [] as Place[])
-    ]);
+    // Photon is the fast type-ahead provider (typo tolerant and proximity aware).
+    // Only query Overpass when Photon plus the small verified local index return too few matches.
+    const photon = await searchPhoton(query, lat, lng).catch(() => [] as Place[]);
+    const knownJaramillo = await searchKnownJaramilloListings(query, lat, lng).catch(() => [] as Place[]);
+    const primaryResults = [...knownJaramillo, ...photon];
+    const overpass = query.length >= 5 && primaryResults.length < 5
+      ? await searchOverpassNames(query, lat, lng).catch(() => [] as Place[])
+      : [];
 
     const seen = new Set<string>();
     const merged = [...knownJaramillo, ...overpass, ...photon].filter((place) => {
