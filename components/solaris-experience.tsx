@@ -221,6 +221,10 @@ export default function SolarisExperience() {
   const [recordingFieldObservation, setRecordingFieldObservation] = useState(false);
   const [fieldObservationMessage, setFieldObservationMessage] = useState("");
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  useEffect(() => {
+    try { setShowHint(!window.localStorage.getItem("solaris-hint-v1")); } catch { setShowHint(true); }
+  }, []);
   const [drawingArea, setDrawingArea] = useState(false);
   const drawingAreaRef = useRef(false);
   const [areaVertices, setAreaVertices] = useState<number[][]>([]);
@@ -1259,17 +1263,6 @@ export default function SolarisExperience() {
         </div>
       </header>
 
-      <section className="intro-row">
-        <div>
-          <p className="eyebrow">EL MAPA DEL SOL</p>
-          <h1>Encuentra tu <em>rayo de sol.</em></h1>
-          <p className="intro-copy">Consulta cómo incide el sol en calles, plazas y espacios urbanos según el lugar, la fecha y la hora.</p>
-        </div>
-        <div className="intro-meta">
-          <span className="live-indicator" />
-          MODELO SOLAR EN TIEMPO SELECCIONADO
-        </div>
-      </section>
 
       <section className="workspace" aria-label="Explorador solar urbano">
         <aside className={mobilePanelOpen ? "control-panel mobile-panel-open" : "control-panel"}>
@@ -1287,7 +1280,7 @@ export default function SolarisExperience() {
           <div className="panel-section location-section">
             <div className="section-heading">
               <span className="section-index">01</span>
-              <span>LOCALIZACIÓN</span>
+              <span>¿DÓNDE?</span>
             </div>
             <form className="search-form" onSubmit={searchPlace}>
               <span className="search-icon" aria-hidden="true">⌕</span>
@@ -1295,7 +1288,7 @@ export default function SolarisExperience() {
                 aria-label="Buscar una dirección o lugar"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Busca una calle, plaza o terraza"
+                placeholder="Escribe una calle, plaza o barrio"
               />
               <button type="submit" disabled={searching} aria-label="Buscar lugar">
                 {searching ? "…" : "↗"}
@@ -1311,7 +1304,7 @@ export default function SolarisExperience() {
           <div className="panel-section">
             <div className="section-heading">
               <span className="section-index">02</span>
-              <span>FECHA Y HORA</span>
+              <span>¿CUÁNDO?</span>
             </div>
             <label className="field-label" htmlFor="solar-date">DÍA DE CONSULTA</label>
             <div className="date-field">
@@ -1412,48 +1405,9 @@ export default function SolarisExperience() {
             }}
           />
 
-          <div className="sun-card">
-            <div className="sun-card-top">
-              <div>
-                <span className="sun-card-kicker">POSICIÓN SOLAR</span>
-                <div className="sun-status">
-                  <span className={solarPhase === "night" ? "sun-status-dot is-night" : solarPhase === "twilight" ? "sun-status-dot is-twilight" : "sun-status-dot"} />
-                  {solarPhase === "night" ? "NOCHE · SIN SOL DIRECTO" : solarPhase === "twilight" ? "AMANECER / ATARDECER" : "DÍA · SOL SOBRE HORIZONTE"}
-                </div>
-              </div>
-              <div
-                className={`solar-intensity-ring is-${solarPhase}`}
-                role="img"
-                aria-label={`Intensidad solar directa teórica: ${lightPercent}%`}
-                title={`Intensidad solar directa teórica: ${lightPercent}%`}
-              >
-                <svg viewBox="0 0 42 42" aria-hidden="true">
-                  <circle cx="21" cy="21" r="15" className="solar-ring-track" />
-                  <circle
-                    cx="21"
-                    cy="21"
-                    r="15"
-                    className="solar-ring-value"
-                    style={{ strokeDasharray: `${94.25 * lightPercent / 100} 94.25` }}
-                  />
-                  <text x="21" y="24.5" className="solar-ring-label">{lightPercent}%</text>
-                </svg>
-              </div>
-            </div>
-            <div className="sun-stats">
-              <div><span>ELEVACIÓN</span><strong>{elevationText}</strong></div>
-              <div><span>AZIMUT</span><strong>{azimuthText}</strong></div>
-              <div><span>SALIDA</span><strong>{sunrise}</strong></div>
-              <div><span>PUESTA</span><strong>{sunset}</strong></div>
-            </div>
-            <div className="sun-card-foot">
-              <span>DIRECCIÓN DE SOMBRA</span><strong>{shadowDirection}</strong>
-            </div>
-          </div>
-
           <div className={selectedPoint ? "point-check-card has-result" : "point-check-card"}>
             <div className="point-check-heading">
-              <span className="sun-card-kicker">03 · COMPROBAR UN PUNTO</span>
+              <span className="sun-card-kicker">TOCA EL MAPA: ¿DA EL SOL AHÍ?</span>
               {selectedPoint && (
                 <button type="button" className="point-clear" onClick={() => setSelectedPoint(null)} aria-label="Quitar punto seleccionado">×</button>
               )}
@@ -1493,6 +1447,48 @@ export default function SolarisExperience() {
               <p>Haz clic en cualquier lugar del mapa para estimar si recibe sol directo o sombra de edificios.</p>
             )}
           </div>
+
+          <details className="more-tools">
+            <summary>Más herramientas y datos técnicos</summary>
+          <div className="sun-card">
+            <div className="sun-card-top">
+              <div>
+                <span className="sun-card-kicker">POSICIÓN SOLAR</span>
+                <div className="sun-status">
+                  <span className={solarPhase === "night" ? "sun-status-dot is-night" : solarPhase === "twilight" ? "sun-status-dot is-twilight" : "sun-status-dot"} />
+                  {solarPhase === "night" ? "NOCHE · SIN SOL DIRECTO" : solarPhase === "twilight" ? "AMANECER / ATARDECER" : "DÍA · SOL SOBRE HORIZONTE"}
+                </div>
+              </div>
+              <div
+                className={`solar-intensity-ring is-${solarPhase}`}
+                role="img"
+                aria-label={`Intensidad solar directa teórica: ${lightPercent}%`}
+                title={`Intensidad solar directa teórica: ${lightPercent}%`}
+              >
+                <svg viewBox="0 0 42 42" aria-hidden="true">
+                  <circle cx="21" cy="21" r="15" className="solar-ring-track" />
+                  <circle
+                    cx="21"
+                    cy="21"
+                    r="15"
+                    className="solar-ring-value"
+                    style={{ strokeDasharray: `${94.25 * lightPercent / 100} 94.25` }}
+                  />
+                  <text x="21" y="24.5" className="solar-ring-label">{lightPercent}%</text>
+                </svg>
+              </div>
+            </div>
+            <div className="sun-stats">
+              <div><span>ELEVACIÓN</span><strong>{elevationText}</strong></div>
+              <div><span>AZIMUT</span><strong>{azimuthText}</strong></div>
+              <div><span>SALIDA</span><strong>{sunrise}</strong></div>
+              <div><span>PUESTA</span><strong>{sunset}</strong></div>
+            </div>
+            <div className="sun-card-foot">
+              <span>DIRECCIÓN DE SOMBRA</span><strong>{shadowDirection}</strong>
+            </div>
+          </div>
+
 
           <div className="area-analysis-card">
             <div className="area-analysis-heading">
@@ -1557,6 +1553,7 @@ export default function SolarisExperience() {
             <span className="info-symbol">i</span>
             <p>El mapa general estima sombras con huellas OSM y alturas de calidad mixta. El análisis de zonas puede incorporar MDT/MDS PNOA-LiDAR de 5 m cuando hay cobertura y rayos completos; no modela con detalle copas permeables, toldos, pérgolas ni fachadas. No garantiza el sol de una mesa concreta.</p>
           </div>
+          </details>
           </div>
         </aside>
 
@@ -1609,6 +1606,19 @@ export default function SolarisExperience() {
             <div className="map-light-meter">
               <span style={{ width: `${lightPercent}%` }} />
             </div>
+          </div>
+          {showHint && (
+            <div className="first-visit-hint" role="note">
+              <span>☼ Toca cualquier punto del mapa para ver si da el sol. Para tomar algo al sol, usa «Encuentra una terraza».</span>
+              <button type="button" aria-label="Cerrar ayuda" onClick={() => {
+                setShowHint(false);
+                try { window.localStorage.setItem("solaris-hint-v1", "1"); } catch {}
+              }}>Entendido</button>
+            </div>
+          )}
+          <div className="map-legend-chip" aria-hidden="true">
+            <span><i className="legend-dot is-sun" /> Sol</span>
+            <span><i className="legend-dot is-shade" /> Sombra</span>
           </div>
           <div className="map-date-chip">
             <span className={solarPhase === "night" ? "map-chip-sun is-night" : "map-chip-sun"}>{solarPhase === "night" ? "☾" : "☼"}</span>
