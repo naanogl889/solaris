@@ -1555,6 +1555,11 @@ h1 em { color: #8b693f; }
   color: #8a948a;
   font-size: 7px;
 }
+.terrace-result-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .terrace-result-foot a {
   color: #856440;
   text-decoration: none;
