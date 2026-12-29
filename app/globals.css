@@ -1733,3 +1733,40 @@ h1 em { color: #8b693f; }
 @media (max-width: 760px) {
   .open-search-note { font-size: 11px; }
 }
+
+
+/* Google Places UI Kit: results retain Google's own attribution and styling. */
+.google-places-heading {
+  margin: 13px 2px 8px;
+  color: #647269;
+  font: 700 9px/1.4 var(--sans);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.google-places-results {
+  width: 100%;
+  margin-top: 8px;
+  overflow: hidden;
+  color-scheme: light;
+}
+.google-places-results[hidden] {
+  display: none !important;
+}
+.google-places-results gmp-place-search {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  color-scheme: light;
+}
+.open-search-note a {
+  color: #416c50;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.open-search-note a:hover {
+  color: #294638;
+}
+@media (max-width: 760px) {
+  .google-places-heading { font-size: 10px; }
+  .google-places-results { margin-top: 10px; }
+}
