@@ -154,15 +154,13 @@ async function searchOverpassNames(query: string, lat: number | null, lng: numbe
 const JARAMILLO_LISTINGS = [
   {
     name: "Cervecería-Cafetería Jaramillo",
-    address: "Rotonda de Sta. Eufemia, 71, 41940 Tomares, Sevilla, España"
+    address: "Rotonda de Santa Eufemia, 71, 41940 Tomares, Sevilla, España",
+    searchTerms: ["Cervecería-Cafetería Jaramillo, Tomares, Sevilla", "Rotonda de Santa Eufemia, 71, Tomares, Sevilla"]
   },
   {
     name: "Restaurante Jaramillo",
-    address: "Rotonda de la Hera, Local 1, 41940 Tomares, Sevilla, España"
-  },
-  {
-    name: "Cafetería Jaramillo",
-    address: "Plaza del Ayuntamiento, 6, 41940 Tomares, Sevilla, España"
+    address: "Rotonda de la Era, 1, 41940 Tomares, Sevilla, España",
+    searchTerms: ["Restaurante Jaramillo, Tomares, Sevilla", "Rotonda de la Era, 1, Tomares, Sevilla"]
   }
 ];
 
@@ -170,10 +168,12 @@ async function searchKnownJaramilloListings(query: string, lat: number | null, l
   if (!normalize(query).includes("jaramillo")) return [];
 
   const results = await Promise.all(JARAMILLO_LISTINGS.map(async (listing) => {
-    const photon = await searchPhoton(listing.address, lat, lng).catch(() => [] as Place[]);
-    const candidate = photon.find((place) =>
-      place.display_name.toLowerCase().includes("tomares")
-    );
+    let candidate: Place | undefined;
+    for (const searchTerm of listing.searchTerms) {
+      const photon = await searchPhoton(searchTerm, lat, lng).catch(() => [] as Place[]);
+      candidate = photon.find((place) => /tomares/i.test(place.display_name));
+      if (candidate) break;
+    }
     if (!candidate) return null;
     return {
       ...candidate,
