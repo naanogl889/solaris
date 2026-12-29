@@ -1427,7 +1427,7 @@ export default function SolarisExperience() {
                 <div className="area-source-note">Consulta: {date} · {time} (Europe/Madrid)</div>
                 <div className="area-source-note">{areaSourceLabel}</div>
                 <div className="area-coverage-note">Resolución de superficie: {areaReport.terrainResolutionMeters > 0 ? areaReport.terrainResolutionMeters.toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " m" : "sin LiDAR"}. Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. Celdas LiDAR válidas en {Math.round(areaReport.terrainCoveragePercent)}% de los puntos; rayos completos en {Math.round(areaReport.terrainRayCoveragePercent)}% de las comprobaciones.</div>
-                {areaReport.vegetationShadeNowPercent > 0 && <div className="area-coverage-note">Posible oclusión de vegetación en {Math.round(areaReport.vegetationShadeNowPercent)}% de las muestras. Es una copa potencialmente filtrante, no una sombra opaca confirmada.</div>}
+                {areaReport.vegetationRayCoveragePercent > 0 && <div className="area-coverage-note">Posible oclusión vegetal en {Math.round(areaReport.vegetationShadeNowPercent)}% de los rayos vegetales completos; cobertura de esos rayos: {Math.round(areaReport.vegetationRayCoveragePercent)}%. Es una copa potencialmente filtrante, no una sombra opaca confirmada.</div>}
                 <div className="area-coverage-note">El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
                 <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
               </div>
