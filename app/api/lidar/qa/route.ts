@@ -125,6 +125,7 @@ export async function GET(request: NextRequest) {
   }
 
   const totalStarted = Date.now();
+  let phase = "manifest";
   try {
     const manifestUrlValue = process.env.PNOA_LIDAR_MANIFEST_URL;
     if (!manifestUrlValue) throw new Error("PNOA_LIDAR_MANIFEST_URL is not configured.");
@@ -147,6 +148,7 @@ export async function GET(request: NextRequest) {
     const areaBounds = getAreaBounds(ring);
     if (!areaBounds) throw new Error("Could not calculate test area bounds.");
 
+    phase = "osm-buildings";
     const osmStarted = Date.now();
     const buildings = await loadOsmBuildings(ring);
     const osmMs = Date.now() - osmStarted;
@@ -160,10 +162,12 @@ export async function GET(request: NextRequest) {
       Math.max(lower.y, upper.y) + 400
     ];
 
+    phase = "lidar-cog-loading";
     const surfaceStarted = Date.now();
     const surface = await loadLidarAreaSurface(manifest, manifestUrl, lidarBounds);
     const surfaceLoadMs = Date.now() - surfaceStarted;
 
+    phase = "area-analysis";
     const analysisStarted = Date.now();
     const areaResult = analyseAreaSunExposure(ring, buildings, new Date(instant.dateTime), {
       dtm: surface.dtm,
@@ -174,6 +178,7 @@ export async function GET(request: NextRequest) {
     const analysisMs = Date.now() - analysisStarted;
     if (!areaResult) throw new Error("Area analysis returned no result.");
 
+    phase = "point-check";
     const pointStarted = Date.now();
     const projected = lonLatToUtm30(areaCase.lon, areaCase.lat);
     const now = new Date();
@@ -239,6 +244,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return NextResponse.json({
       caseId,
+      phase,
       error: error instanceof Error ? error.message : "Unknown QA error.",
       elapsedMs: Date.now() - totalStarted
     }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
