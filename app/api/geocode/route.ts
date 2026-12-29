@@ -224,7 +224,7 @@ async function searchKnownJaramilloListings(query: string, lat: number | null, l
     };
   }));
 
-  return results.filter((place): place is Place => place !== null);
+  return results.filter((place) => place !== null) as Place[];
 }
 
 export async function GET(request: NextRequest) {
