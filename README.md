@@ -20,7 +20,8 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 - Luminosidad ambiental del mapa adaptada a la elevación solar; el indicador representa intensidad geométrica teórica, no superficie iluminada.
 - Base cartográfica Positron de OpenFreeMap y edificios 3D desde el mismo origen vectorial OpenMapTiles, sin mezclar huellas de proveedores distintos ni esperar a Overpass.
 - Consulta en segundo plano de huellas OSM mediante Overpass para las sombras y la comprobación puntual; los dos servidores se consultan en paralelo y las respuestas se cachean durante 30 minutos.
-- Búsqueda de direcciones mediante Nominatim.
+- Buscador de establecimientos con sugerencias (hasta cinco), selección directa y centrado del mapa; búsqueda de nombres comerciales mediante Photon, Nominatim y Overpass.
+- Integración opcional con Google Maps Places API (New) para usar el catálogo de lugares y las sugerencias oficiales de Google cuando se configura `GOOGLE_MAPS_API_KEY`; sin clave, funciona con fuentes abiertas de OpenStreetMap.
 - Extrusión 3D de edificios, diferenciando alturas OSM explícitas, estimaciones por plantas, datos vectoriales y alturas genéricas.
 - Capa de sombra georreferenciada que barre cada huella de edificio según el vector solar, conservando mejor entrantes y patios que una envolvente convexa.
 - Consulta ampliada de edificios hacia el lado desde el que llega la luz para captar sombras que entran desde fuera de la vista.
