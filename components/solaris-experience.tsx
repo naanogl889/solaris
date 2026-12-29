@@ -1194,7 +1194,7 @@ export default function SolarisExperience() {
     let cancelled = false;
     const query = search.trim();
     setSuggestions([]);
-    if (query.length < 2) return;
+    if (query.length < 3) return;
 
     const timer = window.setTimeout(async () => {
       try {
@@ -1213,7 +1213,7 @@ export default function SolarisExperience() {
       } catch {
         if (!cancelled) setSuggestions([]);
       }
-    }, 420);
+    }, 600);
 
     return () => {
       cancelled = true;
