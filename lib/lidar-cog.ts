@@ -162,11 +162,13 @@ export async function loadLidarAreaSurface(
   ) as Record<Layer, Mosaic>;
   const allowedHosts = getAllowedLidarHosts(manifestUrl);
 
-  // Limit concurrent range reads; four COG layers per tile are streamed only
-  // over the intersecting pixel window thanks to Cloud Optimized GeoTIFF.
-  for (const tile of tiles) {
-    await Promise.all(LAYERS.map((layer) =>
-      addCogToMosaic(tile, layer, mosaics[layer], manifestUrl, allowedHosts)
+  // Read two tiles at a time (four layers per tile). This overlaps CDN
+  // range requests without opening an unbounded burst of 16+ requests.
+  const tileConcurrency = 2;
+  for (let offset = 0; offset < tiles.length; offset += tileConcurrency) {
+    const batch = tiles.slice(offset, offset + tileConcurrency);
+    await Promise.all(batch.flatMap((tile) =>
+      LAYERS.map((layer) => addCogToMosaic(tile, layer, mosaics[layer], manifestUrl, allowedHosts))
     ));
   }
 
