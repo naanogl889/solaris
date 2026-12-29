@@ -194,7 +194,7 @@ async function resolveAreaCenter(
   const response = await fetch(url, {
     headers: { "User-Agent": "SOLARIS/0.5 place search" },
     next: { revalidate: 300 },
-    signal: AbortSignal.timeout(5000)
+    signal: AbortSignal.timeout(4000)
   });
   if (!response.ok) return fallback;
   const data = await response.json() as {
@@ -244,7 +244,7 @@ async function searchOverpassCategory(
           "User-Agent": "SOLARIS/0.5 place search"
         },
         body: "data=" + encodeURIComponent(query),
-        signal: AbortSignal.timeout(6000)
+        signal: AbortSignal.timeout(3500)
       });
       if (!response.ok) continue;
       const data = await response.json() as { elements?: Array<Record<string, unknown>> };
