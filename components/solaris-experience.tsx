@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import GooglePlacesSearch from "@/components/google-places-search";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
@@ -205,7 +204,6 @@ export default function SolarisExperience() {
   const [time, setTime] = useState(initialSelection.time);
   const [playing, setPlaying] = useState(false);
   const [search, setSearch] = useState("");
-  const googlePlacesApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? "";
   const [searching, setSearching] = useState(false);
   const [suggestions, setSuggestions] = useState<Array<{
     lat: string;
@@ -1162,32 +1160,6 @@ export default function SolarisExperience() {
     }
   };
 
-  const goToGooglePlace = (place: { latitude: number; longitude: number }) => {
-    const { latitude: lat, longitude: lng } = place;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !mapRef.current) {
-      setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
-      return;
-    }
-
-    areaAnalysisRevisionRef.current += 1;
-    setDrawingArea(false);
-    setAreaVertices([]);
-    setAreaReport(null);
-    setAreaStatus("");
-    setAreaSourceLabel("");
-    mapRef.current.flyTo({ center: [lng, lat], zoom: 17.5, pitch: 48, bearing: 0, duration: 1200 });
-
-    // Under the EEA Places rules, only coordinates are used with MapLibre.
-    // The place name and address remain inside the Google Places UI Kit element.
-    setPlaceName("Lugar seleccionado");
-    setSelectedLocation({ lat, lng });
-    setSelectedPoint({ lng, lat });
-    setSearch("");
-    setSuggestions([]);
-    setMapMessage("");
-    setMobilePanelOpen(false);
-  };
-
   const goToResult = (result: {
     lat: string;
     lon: string;
@@ -1392,49 +1364,37 @@ export default function SolarisExperience() {
               <span className="section-index">01</span>
               <span>¿DÓNDE?</span>
             </div>
-            {googlePlacesApiKey ? (
-              <GooglePlacesSearch
-                apiKey={googlePlacesApiKey}
-                mapCentre={mapCenter}
-                onSelect={goToGooglePlace}
+            <form className="search-form" onSubmit={searchPlace}>
+              <span className="search-icon" aria-hidden="true">⌕</span>
+              <input
+                aria-label="Buscar un bar, restaurante o dirección"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={suggestions.length > 0}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Busca un bar, restaurante o calle"
               />
-            ) : (
-              <>
-                <form className="search-form" onSubmit={searchPlace}>
-                  <span className="search-icon" aria-hidden="true">⌕</span>
-                  <input
-                    aria-label="Buscar un bar, restaurante o dirección"
-                    role="combobox"
-                    aria-autocomplete="list"
-                    aria-expanded={suggestions.length > 0}
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Busca un bar, calle o plaza"
-                  />
-                  <button type="submit" disabled={searching} aria-label="Buscar lugar">
-                    {searching ? "…" : "↗"}
-                  </button>
-                </form>
-                {suggestions.length > 0 && (
-                  <ul className="search-suggestions" role="listbox" aria-label="Sugerencias de búsqueda">
-                    {suggestions.map((item, i) => (
-                      <li key={item.mainText + "-" + item.lat + "," + item.lon + "-" + i}>
-                        <button type="button" role="option" aria-selected={false} onClick={() => goToResult(item)}>
-                          <span className="search-suggestion-icon" aria-hidden="true">⌖</span>
-                          <span className="search-suggestion-copy">
-                            <strong>{item.mainText || item.display_name.split(",")[0]}</strong>
-                            <small>{item.secondaryText || item.display_name.split(",").slice(1, 3).join(", ") || "Ver ubicación en el mapa"}</small>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="google-places-disabled-note">
-                  Buscador de Google pendiente de configurar. Ahora se utiliza la búsqueda de mapas abiertos.
-                </p>
-              </>
+              <button type="submit" disabled={searching} aria-label="Buscar lugar">
+                {searching ? "…" : "↗"}
+              </button>
+            </form>
+            {suggestions.length > 0 && (
+              <ul className="search-suggestions" role="listbox" aria-label="Sugerencias de búsqueda">
+                {suggestions.map((item, i) => (
+                  <li key={item.mainText + "-" + item.lat + "," + item.lon + "-" + i}>
+                    <button type="button" role="option" aria-selected={false} onClick={() => goToResult(item)}>
+                      <span className="search-suggestion-icon" aria-hidden="true">⌖</span>
+                      <span className="search-suggestion-copy">
+                        <strong>{item.mainText || item.display_name.split(",")[0]}</strong>
+                        <small>{item.secondaryText || item.display_name.split(",").slice(1, 3).join(", ") || "Ver ubicación en el mapa"}</small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
+            <p className="open-search-note">Búsqueda gratuita con datos abiertos · OpenStreetMap</p>
             <div className="location-current">
               <span className="pin-icon">⌖</span>
               <span>{placeName}</span>
