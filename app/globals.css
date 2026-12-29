@@ -1725,49 +1725,11 @@ h1 em { color: #8b693f; }
   .search-suggestion-copy small { font-size: 12px; }
 }
 
-
-/* Google Places UI Kit — official, EEA-compatible autocomplete and place card. */
-.google-places-search { position: relative; z-index: 31; width: 100%; }
-.google-places-search-control { width: 100%; min-width: 0; }
-.google-places-search-control gmp-basic-place-autocomplete {
-  display: block;
-  width: 100%;
-  min-height: 56px;
-  color-scheme: light;
-  --gmp-background-color: #fbfcf9;
-  --gmp-border: 1px solid #dfe5dc;
-  --gmp-border-radius: 12px;
-  --gmp-color: #263b30;
-  --gmp-font-family: 'DM Sans', Arial, sans-serif;
-  --gmp-font-size: 15px;
-}
-.google-places-search-control gmp-basic-place-autocomplete:focus-within {
-  --gmp-border: 1px solid #9eaf9d;
-}
-.google-place-details-card {
-  display: block;
-  width: 100%;
-  margin-top: 10px;
-  border: 1px solid #e6e9e1;
-  border-radius: 12px;
-  overflow: hidden;
-  color-scheme: light;
-  --gmp-background-color: #fffefa;
-  --gmp-color: #263b30;
-  --gmp-font-family: 'DM Sans', Arial, sans-serif;
-}
-.google-places-status {
-  margin: 8px 2px;
-  color: #80643e;
-  font: 10px/1.45 var(--sans);
-}
-.google-places-disabled-note {
+.open-search-note {
   margin: 8px 2px 0;
   color: #8a938c;
   font: 9px/1.4 var(--sans);
 }
 @media (max-width: 760px) {
-  .google-places-search-control gmp-basic-place-autocomplete { min-height: 58px; --gmp-font-size: 16px; }
-  .google-place-details-card { margin-top: 10px; }
-  .google-places-status, .google-places-disabled-note { font-size: 11px; }
+  .open-search-note { font-size: 11px; }
 }
