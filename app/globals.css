@@ -1638,3 +1638,37 @@ h1 em { color: #8b693f; }
 .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .legend-dot.is-sun { background: #f2b544; }
 .legend-dot.is-shade { background: #5b6b7a; }
+
+/* --- Móvil primero: mapa a pantalla completa, hoja inferior mínima --- */
+@media (max-width: 760px) {
+  .solaris-shell { padding: 0 !important; min-height: 100dvh; }
+  .topbar { position: absolute; z-index: 20; top: 0; left: 0; right: 0; height: 52px; padding: 0 14px;
+    background: linear-gradient(180deg, rgba(255,254,248,.94), rgba(255,254,248,0)); border: 0; pointer-events: none; }
+  .topbar .brand { pointer-events: auto; }
+  .workspace { display: block; height: 100dvh; min-height: 100dvh; }
+  .map-panel { width: 100%; height: 100dvh !important; min-height: 100dvh !important; max-height: none !important;
+    border-radius: 0 !important; box-shadow: none; }
+  .page-footer { display: none !important; }
+  .map-date-chip { top: calc(56px + env(safe-area-inset-top)); right: 12px; font-size: 14px; }
+  .map-layer-toolbar { display: none !important; }
+  .map-legend-chip { bottom: calc(104px + env(safe-area-inset-bottom)); left: 12px; }
+  .first-visit-hint { bottom: calc(150px + env(safe-area-inset-bottom)); font-size: 15px; }
+  .map-credit { bottom: calc(96px + env(safe-area-inset-bottom)); font-size: 8px; }
+  .control-panel { left: 0; right: 0; bottom: 0; border-radius: 24px 24px 0 0; max-height: 88dvh;
+    transform: translateY(calc(100% - 92px - env(safe-area-inset-bottom))); }
+  .mobile-sheet-toggle, .mobile-sheet-toggle button { height: calc(92px + env(safe-area-inset-bottom)); }
+  .mobile-sheet-toggle button { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .mobile-sheet-summary strong { font-size: 17px; }
+  .mobile-sheet-summary small { font-size: 14px; color: #b7791f; font-weight: 700; }
+  .control-panel-content { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    padding: 4px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .panel-section { padding: 14px 0; }
+  .search-form { min-height: 56px; border-radius: 14px; }
+  .time-value-row strong { font-size: 40px; }
+  .terrace-finder-card { border-radius: 18px; padding: 16px; }
+  .terrace-search-button { min-height: 60px; border-radius: 14px; }
+  .terrace-result { border-radius: 16px; padding: 14px; }
+  .terrace-result-main strong { font-size: 18px; }
+  .terrace-result-links a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 10px; font-size: 14px; }
+  select, input[type="date"] { min-height: 48px; font-size: 16px !important; }
+}

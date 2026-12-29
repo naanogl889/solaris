@@ -1271,7 +1271,7 @@ export default function SolarisExperience() {
               <span className="mobile-sheet-grabber" />
               <span className="mobile-sheet-summary">
                 <strong>{time} · {placeName}</strong>
-                <small>{solarPhaseLabel} · {lightPercent}% de intensidad solar directa teórica</small>
+                <small>{mobilePanelOpen ? "Desliza o toca para cerrar" : "Toca para buscar terrazas al sol ☼"}</small>
               </span>
               <span className="mobile-sheet-chevron" aria-hidden="true">{mobilePanelOpen ? "⌄" : "⌃"}</span>
             </button>
