@@ -205,7 +205,14 @@ export default function SolarisExperience() {
   const [playing, setPlaying] = useState(false);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
-  const [suggestions, setSuggestions] = useState<Array<{ lat: string; lon: string; display_name: string }>>([]);
+  const [suggestions, setSuggestions] = useState<Array<{
+    lat: string;
+    lon: string;
+    display_name: string;
+    placeId?: string;
+    mainText?: string;
+    secondaryText?: string;
+  }>>([]);
   const [buildings, setBuildings] = useState<BuildingFeature[]>([]);
   const [loadingBuildings, setLoadingBuildings] = useState(false);
   const [canRetryBuildings, setCanRetryBuildings] = useState(false);
@@ -1154,31 +1161,83 @@ export default function SolarisExperience() {
     }
   };
 
-  const goToResult = (result: { lat: string; lon: string; display_name: string }) => {
-    const lng = Number(result.lon); const lat = Number(result.lat);
-    if (!Number.isFinite(lng) || !Number.isFinite(lat) || !mapRef.current) return;
+  const goToResult = async (result: {
+    lat: string;
+    lon: string;
+    display_name: string;
+    placeId?: string;
+    mainText?: string;
+    secondaryText?: string;
+  }) => {
     setSuggestions([]);
+    let destination = result;
+
+    if (result.placeId) {
+      setSearching(true);
+      try {
+        const response = await fetch("/api/geocode/details?placeId=" + encodeURIComponent(result.placeId));
+        if (!response.ok) throw new Error("No se ha podido obtener la ubicación exacta.");
+        destination = await response.json();
+      } catch {
+        setMapMessage("No se ha podido abrir este establecimiento. Prueba otra sugerencia.");
+        setSearching(false);
+        return;
+      }
+    }
+
+    const lng = Number(destination.lon);
+    const lat = Number(destination.lat);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || !mapRef.current) {
+      setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
+      setSearching(false);
+      return;
+    }
+
+    areaAnalysisRevisionRef.current += 1;
+    setDrawingArea(false);
+    setAreaVertices([]);
+    setAreaReport(null);
+    setAreaStatus("");
+    setAreaSourceLabel("");
     mapRef.current.flyTo({ center: [lng, lat], zoom: 17.5, pitch: 48, bearing: 0, duration: 1200 });
-    setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
+    setPlaceName(destination.mainText || destination.display_name.split(",").slice(0, 2).join(","));
     setSelectedLocation({ lat, lng });
     setSelectedPoint({ lng, lat });
     setSearch("");
+    setMapMessage("");
     setMobilePanelOpen(false);
+    setSearching(false);
   };
 
   useEffect(() => {
+    let cancelled = false;
     const query = search.trim();
-    if (query.length < 3) { setSuggestions([]); return; }
-    const timer = setTimeout(async () => {
+    setSuggestions([]);
+    if (query.length < 2) return;
+
+    const timer = window.setTimeout(async () => {
       try {
-        const c = mapRef.current?.getCenter();
-        const response = await fetch("/api/geocode?q=" + encodeURIComponent(query) + (c ? `&lat=${c.lat}&lng=${c.lng}` : ""));
-        if (!response.ok) return;
+        const center = mapRef.current?.getCenter();
+        const params = new URLSearchParams({ q: query });
+        if (center) {
+          params.set("lat", String(center.lat));
+          params.set("lng", String(center.lng));
+        }
+        const response = await fetch("/api/geocode?" + params.toString());
+        if (!response.ok) throw new Error("La búsqueda no está disponible.");
         const results = await response.json();
-        if (Array.isArray(results)) setSuggestions(results.slice(0, 5));
-      } catch { /* sin sugerencias */ }
-    }, 350);
-    return () => clearTimeout(timer);
+        if (!cancelled) {
+          setSuggestions(Array.isArray(results) ? results.slice(0, 5) : []);
+        }
+      } catch {
+        if (!cancelled) setSuggestions([]);
+      }
+    }, 420);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [search]);
 
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -1187,43 +1246,31 @@ export default function SolarisExperience() {
     if (!query) return;
 
     setSearching(true);
+    setSuggestions([]);
     try {
-      const c = mapRef.current?.getCenter();
-      const response = await fetch("/api/geocode?q=" + encodeURIComponent(query) + (c ? `&lat=${c.lat}&lng=${c.lng}` : ""));
-      if (!response.ok) throw new Error("No se ha podido buscar la dirección.");
-      const results = await response.json() as Array<{ lat: string; lon: string; display_name: string }>;
+      const center = mapRef.current?.getCenter();
+      const params = new URLSearchParams({ q: query });
+      if (center) {
+        params.set("lat", String(center.lat));
+        params.set("lng", String(center.lng));
+      }
+      const response = await fetch("/api/geocode?" + params.toString());
+      if (!response.ok) throw new Error("No se ha podido buscar el lugar.");
+      const results = await response.json() as Array<{
+        lat: string;
+        lon: string;
+        display_name: string;
+        placeId?: string;
+        mainText?: string;
+        secondaryText?: string;
+      }>;
       if (!results.length) {
-        setMapMessage("No hemos encontrado esa dirección. Prueba con otra búsqueda.");
+        setMapMessage("No hemos encontrado ese establecimiento. Prueba con su nombre y municipio.");
         return;
       }
 
-      const result = results[0];
-      const lng = Number(result.lon);
-      const lat = Number(result.lat);
-      if (
-        !Number.isFinite(lng) || !Number.isFinite(lat) ||
-        lng < -180 || lng > 180 || lat < -90 || lat > 90 ||
-        !result.display_name
-      ) {
-        setMapMessage("El buscador ha devuelto unas coordenadas no válidas. Prueba otra búsqueda.");
-        return;
-      }
-      if (!mapRef.current) {
-        setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
-        return;
-      }
-      areaAnalysisRevisionRef.current += 1;
-      setDrawingArea(false);
-      setAreaVertices([]);
-      setAreaReport(null);
-      setAreaStatus("");
-      setAreaSourceLabel("");
-      mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
-      setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
-      setSelectedLocation({ lat, lng });
-      setSelectedPoint(null);
-      setSearch("");
-      setMobilePanelOpen(false);
+      setSearching(false);
+      await goToResult(results[0]);
     } catch {
       setMapMessage("La búsqueda no está disponible en este momento.");
     } finally {
@@ -1340,7 +1387,10 @@ export default function SolarisExperience() {
             <form className="search-form" onSubmit={searchPlace}>
               <span className="search-icon" aria-hidden="true">⌕</span>
               <input
-                aria-label="Buscar una dirección o lugar"
+                aria-label="Buscar un bar, restaurante o dirección"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={suggestions.length > 0}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Busca un bar, calle o plaza"
@@ -1352,9 +1402,13 @@ export default function SolarisExperience() {
             {suggestions.length > 0 && (
               <ul className="search-suggestions" role="listbox" aria-label="Sugerencias de búsqueda">
                 {suggestions.map((item, i) => (
-                  <li key={i}>
-                    <button type="button" onClick={() => goToResult(item)}>
-                      <span aria-hidden="true">⌖</span> {item.display_name}
+                  <li key={item.placeId || item.lat + "," + item.lon + "-" + i}>
+                    <button type="button" role="option" aria-selected={false} onClick={() => void goToResult(item)}>
+                      <span className="search-suggestion-icon" aria-hidden="true">⌖</span>
+                      <span className="search-suggestion-copy">
+                        <strong>{item.mainText || item.display_name.split(",")[0]}</strong>
+                        <small>{item.secondaryText || item.display_name.split(",").slice(1, 3).join(", ") || "Ver ubicación en el mapa"}</small>
+                      </span>
                     </button>
                   </li>
                 ))}
