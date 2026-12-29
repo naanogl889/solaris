@@ -103,12 +103,13 @@ export async function GET(request: NextRequest) {
   const lat = Number.isFinite(latRaw) && Math.abs(latRaw) <= 90 ? latRaw : null;
   const lng = Number.isFinite(lngRaw) && Math.abs(lngRaw) <= 180 ? lngRaw : null;
   try {
-    const [photon, nominatim] = await Promise.all([
+    const [photon, nominatim, overpass] = await Promise.all([
       searchPhoton(query, lat, lng).catch(() => [] as Place[]),
-      searchNominatim(query, lat, lng).catch(() => [] as Place[])
+      searchNominatim(query, lat, lng).catch(() => [] as Place[]),
+      searchOverpassNames(query, lat, lng).catch(() => [] as Place[])
     ]);
     const seen = new Set<string>();
-    const merged = [...photon, ...nominatim].filter((place) => {
+    const merged = [...overpass, ...photon, ...nominatim].filter((place) => {
       const key = `${Number(place.lat).toFixed(4)},${Number(place.lon).toFixed(4)}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -121,4 +122,39 @@ export async function GET(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "No se ha podido completar la búsqueda." }, { status: 503 });
   }
+}
+
+async function searchOverpassNames(query: string, lat: number | null, lng: number | null): Promise<Place[]> {
+  if (lat === null || lng === null) return [];
+  const term = normalize(query).replace(/[^a-z0-9 ]/g, "").trim();
+  if (term.length < 3) return [];
+  const pattern = term.split(/\s+/).join(".*");
+  const q = `[out:json][timeout:15];nwr(around:20000,${lat},${lng})["name"~"${pattern}",i]["amenity"~"^(bar|pub|cafe|restaurant|fast_food)$"];out center tags 20;`;
+  for (const endpoint of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "SOLARIS/0.3 place search" },
+        body: "data=" + encodeURIComponent(q),
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!response.ok) continue;
+      const data = await response.json() as { elements?: Array<Record<string, any>> };
+      const places: Place[] = [];
+      for (const el of data.elements ?? []) {
+        const elLat = el.lat ?? el.center?.lat;
+        const elLng = el.lon ?? el.center?.lon;
+        const name = el.tags?.name;
+        if (!name || !Number.isFinite(elLat) || !Number.isFinite(elLng)) continue;
+        const city = el.tags?.["addr:city"] || el.tags?.["addr:suburb"] || "";
+        places.push({
+          lat: String(elLat), lon: String(elLng),
+          display_name: city ? `${name}, ${city}` : name,
+          kind: `amenity:${el.tags?.amenity ?? "bar"}`
+        });
+      }
+      if (places.length) return places;
+    } catch { /* try next mirror */ }
+  }
+  return [];
 }

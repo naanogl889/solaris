@@ -205,6 +205,7 @@ export default function SolarisExperience() {
   const [playing, setPlaying] = useState(false);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
+  const [suggestions, setSuggestions] = useState<Array<{ lat: string; lon: string; display_name: string }>>([]);
   const [buildings, setBuildings] = useState<BuildingFeature[]>([]);
   const [loadingBuildings, setLoadingBuildings] = useState(false);
   const [canRetryBuildings, setCanRetryBuildings] = useState(false);
@@ -1153,6 +1154,33 @@ export default function SolarisExperience() {
     }
   };
 
+  const goToResult = (result: { lat: string; lon: string; display_name: string }) => {
+    const lng = Number(result.lon); const lat = Number(result.lat);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || !mapRef.current) return;
+    setSuggestions([]);
+    mapRef.current.flyTo({ center: [lng, lat], zoom: 17.5, pitch: 48, bearing: 0, duration: 1200 });
+    setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
+    setSelectedLocation({ lat, lng });
+    setSelectedPoint({ lng, lat });
+    setSearch("");
+    setMobilePanelOpen(false);
+  };
+
+  useEffect(() => {
+    const query = search.trim();
+    if (query.length < 3) { setSuggestions([]); return; }
+    const timer = setTimeout(async () => {
+      try {
+        const c = mapRef.current?.getCenter();
+        const response = await fetch("/api/geocode?q=" + encodeURIComponent(query) + (c ? `&lat=${c.lat}&lng=${c.lng}` : ""));
+        if (!response.ok) return;
+        const results = await response.json();
+        if (Array.isArray(results)) setSuggestions(results.slice(0, 5));
+      } catch { /* sin sugerencias */ }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = search.trim();
@@ -1321,6 +1349,17 @@ export default function SolarisExperience() {
                 {searching ? "…" : "↗"}
               </button>
             </form>
+            {suggestions.length > 0 && (
+              <ul className="search-suggestions" role="listbox" aria-label="Sugerencias de búsqueda">
+                {suggestions.map((item, i) => (
+                  <li key={i}>
+                    <button type="button" onClick={() => goToResult(item)}>
+                      <span aria-hidden="true">⌖</span> {item.display_name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="location-current">
               <span className="pin-icon">⌖</span>
               <span>{placeName}</span>

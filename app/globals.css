@@ -1690,3 +1690,6 @@ h1 em { color: #8b693f; }
   .map-legend-chip { bottom: calc(172px + env(safe-area-inset-bottom)); }
   .first-visit-hint { bottom: calc(222px + env(safe-area-inset-bottom)); }
 }
+.search-suggestions { list-style: none; margin: 8px 0 0; padding: 6px; background: #fff; border: 1px solid #e2e3dc; border-radius: 14px; box-shadow: 0 10px 30px rgba(40,50,35,.14); }
+.search-suggestions button { width: 100%; min-height: 52px; text-align: left; border: 0; background: transparent; font-size: 15px; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+.search-suggestions button:hover, .search-suggestions button:active { background: #f6efdd; }
