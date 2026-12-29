@@ -21,8 +21,10 @@ export type AreaExposureResult = {
   terrainCoveragePercent: number;
   /** Percentage of evaluated solar rays with complete DSM/coverage support. */
   terrainRayCoveragePercent: number;
-  /** Samples with a separate vegetation canopy that may attenuate direct sunlight. */
+  /** Samples with a separate vegetation canopy that may attenuate direct sunlight, among complete vegetation rays. */
   vegetationShadeNowPercent: number;
+  /** Percentage of evaluated vegetation rays with complete LiDAR coverage. */
+  vegetationRayCoveragePercent: number;
   /** Resolution of the numeric surface used by the analysis. */
   terrainResolutionMeters: number;
 };
