@@ -9,9 +9,11 @@ export const metadata: Metadata = {
     template: "%s — SOLARIS"
   },
   description: siteDescription,
-  applicationName: "SOLARIS",
+  applicationName: "Solaris",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Solaris", statusBarStyle: "default" },
   category: "technology",
-  icons: { icon: "/solaris-mark.svg" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }], apple: [{ url: "/icon.svg", type: "image/svg+xml" }] },
   openGraph: {
     type: "website",
     locale: "es_ES",

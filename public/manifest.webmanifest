@@ -1,0 +1,20 @@
+{
+  "name": "Solaris",
+  "short_name": "Solaris",
+  "description": "El mapa del sol: dónde da el sol, dónde hay sombra y terrazas al sol.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f5f1",
+  "theme_color": "#284638",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
