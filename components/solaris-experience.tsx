@@ -92,10 +92,20 @@ function loadGoogleMapsDemoScript(apiKey: string): Promise<void> {
       "&v=weekly&loading=async";
     script.async = true;
     script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
+    script.referrerPolicy = "strict-origin-when-cross-origin";
+    const timeout = window.setTimeout(() => {
       googleMapsDemoScriptPromise = null;
-      reject(new Error("No se pudo cargar Google Maps Platform."));
+      script.remove();
+      reject(new Error("Google Maps no respondió en 12 segundos."));
+    }, 12000);
+    script.onload = () => {
+      window.clearTimeout(timeout);
+      resolve();
+    };
+    script.onerror = () => {
+      window.clearTimeout(timeout);
+      googleMapsDemoScriptPromise = null;
+      reject(new Error("No se pudo cargar Google Maps. Comprueba la clave y el dominio autorizado."));
     };
     document.head.appendChild(script);
   });
@@ -252,7 +262,7 @@ export default function SolarisExperience() {
     const now = getMadridDateTime();
     return {
       date: now.date,
-      time: clockFromMinutes(Math.round(minutesFromClock(now.time) / 30) * 30)
+      time: clockFromMinutes(Math.round(minutesFromClock(now.time) / 5) * 5)
     };
   });
   const [date, setDate] = useState(initialSelection.date);
@@ -260,9 +270,11 @@ export default function SolarisExperience() {
   const [playing, setPlaying] = useState(false);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
+  const [searchStatus, setSearchStatus] = useState("");
   const googlePlacesContainerRef = useRef<HTMLDivElement | null>(null);
   const googlePlacesRequestRef = useRef<GooglePlacesTextSearchRequestElement | null>(null);
   const googlePlacesQueryRef = useRef("");
+  const googlePlacesTimeoutRef = useRef<number | null>(null);
   const [googlePlacesReady, setGooglePlacesReady] = useState(false);
   const [googlePlacesQuery, setGooglePlacesQuery] = useState("");
   const [googlePlacesError, setGooglePlacesError] = useState("");
@@ -424,7 +436,8 @@ export default function SolarisExperience() {
           pitch: 45,
           bearing: 0,
           maxPitch: 60,
-          minZoom: 13.5
+          minZoom: 13.5,
+          maxZoom: 19
         });
 
         activeMap = map;
@@ -1285,13 +1298,27 @@ export default function SolarisExperience() {
         placeSearch.append(allContent, textSearchRequest);
 
         const handlePlaceLoad = () => {
+          if (googlePlacesTimeoutRef.current !== null) {
+            window.clearTimeout(googlePlacesTimeoutRef.current);
+            googlePlacesTimeoutRef.current = null;
+          }
           setSearching(false);
           const places = placeSearch.places || [];
           if (googlePlacesQueryRef.current && places.length === 0) {
-            setMapMessage("Google Maps no ha encontrado resultados. Prueba otra búsqueda.");
+            setSearchStatus('Sin resultados para "' + googlePlacesQueryRef.current + '". Prueba con otro término o municipio.');
           } else if (places.length > 0) {
-            setMapMessage("");
+            setSearchStatus(places.length + " resultados de Google. Selecciona un establecimiento para centrar el mapa.");
           }
+        };
+
+        const handlePlaceError = () => {
+          if (googlePlacesTimeoutRef.current !== null) {
+            window.clearTimeout(googlePlacesTimeoutRef.current);
+            googlePlacesTimeoutRef.current = null;
+          }
+          setSearching(false);
+          setGooglePlacesError("Google Places no ha aceptado la solicitud. Comprueba que la Maps Demo Key esté activa y que el dominio de producción esté autorizado.");
+          setSearchStatus("Google no ha podido completar la búsqueda. Puedes seguir utilizando la búsqueda gratuita de OpenStreetMap.");
         };
 
         const handlePlaceSelect = (event: Event) => {
@@ -1333,20 +1360,24 @@ export default function SolarisExperience() {
           setGooglePlacesQuery("");
           googlePlacesQueryRef.current = "";
           setMapMessage("");
+          setSearchStatus("");
           setMobilePanelOpen(false);
         };
 
         placeSearch.addEventListener("gmp-load", handlePlaceLoad);
         placeSearch.addEventListener("gmp-select", handlePlaceSelect);
+        placeSearch.addEventListener("gmp-error", handlePlaceError);
         container.replaceChildren(placeSearch);
         googlePlacesRequestRef.current = textSearchRequest;
         setGooglePlacesError("");
         setGooglePlacesReady(true);
-      } catch {
+      } catch (error) {
         if (!disposed) {
+          const detail = error instanceof Error ? error.message : "";
           setGooglePlacesError(
-            "Google Places no se ha podido cargar. La búsqueda gratuita de OpenStreetMap sigue disponible."
+            detail || "No se ha podido inicializar Google Places. Comprueba la clave y los permisos del proyecto de Google Cloud."
           );
+          setSearchStatus("Google Places no está disponible. Se mantiene la búsqueda gratuita de OpenStreetMap.");
         }
       }
     };
@@ -1355,6 +1386,10 @@ export default function SolarisExperience() {
 
     return () => {
       disposed = true;
+      if (googlePlacesTimeoutRef.current !== null) {
+        window.clearTimeout(googlePlacesTimeoutRef.current);
+        googlePlacesTimeoutRef.current = null;
+      }
       googlePlacesRequestRef.current = null;
       if (container) container.replaceChildren();
     };
@@ -1364,7 +1399,7 @@ export default function SolarisExperience() {
     let cancelled = false;
     const query = search.trim();
     setSuggestions([]);
-    if (googlePlacesReady || query.length < 3) return;
+    if (query.length < 3) return;
 
     const timer = window.setTimeout(async () => {
       try {
@@ -1397,11 +1432,21 @@ export default function SolarisExperience() {
     if (!query) return;
 
     setSuggestions([]);
+    setSearchStatus("Buscando…");
+    if (googlePlacesTimeoutRef.current !== null) {
+      window.clearTimeout(googlePlacesTimeoutRef.current);
+      googlePlacesTimeoutRef.current = null;
+    }
+
     if (googlePlacesReady && googlePlacesRequestRef.current) {
       googlePlacesQueryRef.current = query;
       setGooglePlacesQuery(query);
       setMapMessage("");
       setSearching(true);
+      googlePlacesTimeoutRef.current = window.setTimeout(() => {
+        setSearching(false);
+        setSearchStatus("Google no ha respondido en 14 segundos. Comprueba la conexión o utiliza la búsqueda OpenStreetMap.");
+      }, 14000);
       googlePlacesRequestRef.current.textQuery = query;
       return;
     }
@@ -1414,8 +1459,10 @@ export default function SolarisExperience() {
         params.set("lat", String(center.lat));
         params.set("lng", String(center.lng));
       }
-      const response = await fetch("/api/geocode?" + params.toString());
-      if (!response.ok) throw new Error("No se ha podido buscar el lugar.");
+      const response = await fetch("/api/geocode?" + params.toString(), {
+        signal: AbortSignal.timeout(12500)
+      });
+      if (!response.ok) throw new Error("La búsqueda no está disponible.");
       const results = await response.json() as Array<{
         lat: string;
         lon: string;
@@ -1424,14 +1471,22 @@ export default function SolarisExperience() {
         secondaryText?: string;
       }>;
       if (!results.length) {
-        setMapMessage("No hemos encontrado ese establecimiento. Prueba con su nombre y municipio.");
+        setSearchStatus('Sin resultados para "' + query + '". Prueba con "restaurantes en Sevilla", "cafeterías en Triana" o el nombre del local y su municipio.');
         return;
       }
 
-      setSearching(false);
-      goToResult(results[0]);
-    } catch {
-      setMapMessage("La búsqueda no está disponible en este momento.");
+      if (results.length === 1) {
+        setSearchStatus("");
+        goToResult(results[0]);
+      } else {
+        setSuggestions(results.slice(0, 8));
+        setSearchStatus(results.length + " resultados encontrados. Selecciona uno para centrar el mapa.");
+      }
+    } catch (error) {
+      const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+      setSearchStatus(timedOut
+        ? "La búsqueda ha tardado demasiado. Inténtalo otra vez o reduce la zona."
+        : "No se ha podido completar la búsqueda ahora mismo. Prueba de nuevo.");
     } finally {
       setSearching(false);
     }
@@ -1551,7 +1606,10 @@ export default function SolarisExperience() {
                 aria-autocomplete="list"
                 aria-expanded={suggestions.length > 0 || (googlePlacesReady && Boolean(googlePlacesQuery))}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setSearchStatus("");
+                }}
                 placeholder="Busca un bar, restaurante o calle"
               />
               <button type="submit" disabled={searching} aria-label="Buscar lugar">
@@ -1572,6 +1630,9 @@ export default function SolarisExperience() {
                   </li>
                 ))}
               </ul>
+            )}
+            {searchStatus && (
+              <p className="search-status" role="status" aria-live="polite">{searchStatus}</p>
             )}
             <p className="open-search-note">
               {googlePlacesReady
@@ -1967,7 +2028,7 @@ export default function SolarisExperience() {
             <button type="button" className="map-time-now" onClick={setCurrentMoment}>Ahora</button>
             <span className="map-time-value" aria-hidden="true">{time}</span>
             <input
-              type="range" min="0" max="1410" step="30" value={sliderMinutes}
+              type="range" min="0" max="1435" step="5" value={sliderMinutes}
               aria-label="Hora del día" aria-valuetext={`${time}, hora local`}
               style={{ "--slider-progress": `${sliderProgress}%` } as CSSProperties}
               onChange={(event) => { setTime(clockFromMinutes(Number(event.target.value))); setPlaying(false); }}
