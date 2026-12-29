@@ -26,15 +26,16 @@ export function isOutdoorSeatingArea(tags: Record<string, unknown>): boolean {
  */
 export function classifyTerraceExposure(
   shadedSamples: boolean[],
+  totalSamples = shadedSamples.length,
   minimumCoverageRatio = 0.6
 ): { exposure: TerraceExposure; sunlitPercent: number | null; shadePercent: number | null } {
-  if (!shadedSamples.length || !Number.isFinite(minimumCoverageRatio) ||
-      minimumCoverageRatio < 0 || minimumCoverageRatio > 1) {
+  if (!shadedSamples.length || !Number.isFinite(totalSamples) || totalSamples < shadedSamples.length ||
+      !Number.isFinite(minimumCoverageRatio) || minimumCoverageRatio < 0 || minimumCoverageRatio > 1) {
     return { exposure: "unknown", sunlitPercent: null, shadePercent: null };
   }
   const shadePercent = shadedSamples.filter(Boolean).length / shadedSamples.length * 100;
   const sunlitPercent = 100 - shadePercent;
-  if (shadedSamples.length / Math.max(1, shadedSamples.length) < minimumCoverageRatio) {
+  if (shadedSamples.length / Math.max(1, totalSamples) < minimumCoverageRatio) {
     return { exposure: "unknown", sunlitPercent: null, shadePercent: null };
   }
   if (sunlitPercent >= 70) return { exposure: "sun", sunlitPercent, shadePercent };
