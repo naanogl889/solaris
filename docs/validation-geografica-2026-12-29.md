@@ -86,7 +86,7 @@ Protocolo recomendado:
 3. Seleccionar el punto exacto en el mapa y registrar la observación inmediatamente. La API calcula la predicción LiDAR en ese momento; no se debe cambiar la hora después de pulsar.
 4. Muestrear al menos cinco ubicaciones por tipología: bloques residenciales, patios abiertos, calle estrecha, plaza, parque urbano y arbolado. Repetir en mañana y tarde.
 5. Exportar `solaris-observaciones-campo.csv` desde el mismo navegador donde se registraron las observaciones.
-6. Ejecutar `python3 scripts/lidar/validate-observations.py solaris-observaciones-campo.csv`.
+6. Ejecutar `python3 scripts/lidar/validate-observations.py --input solaris-observaciones-campo.csv --output informe-validacion-campo.json`.
 
 El script informa de matriz de confusión, precisión, recall, especificidad, balanced accuracy y tasas de falso sol/falsa sombra. Las observaciones con posible oclusión vegetal se mantienen en el CSV pero se excluyen de la puntuación del modelo de edificios. Treinta observaciones son solo un umbral de revisión inicial, no una validación estadística final.
 
