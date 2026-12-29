@@ -197,7 +197,7 @@ export default function SolarisExperience() {
     const now = getMadridDateTime();
     return {
       date: now.date,
-      time: clockFromMinutes(Math.round(minutesFromClock(now.time) / 5) * 5)
+      time: clockFromMinutes(Math.round(minutesFromClock(now.time) / 30) * 30)
     };
   });
   const [date, setDate] = useState(initialSelection.date);
@@ -444,7 +444,7 @@ export default function SolarisExperience() {
               // swept. Composite once per layer so the same ground pixel never
               // becomes darker just because two pieces overlap.
               "fill-opacity": 1,
-              "fill-layer-opacity": 0.42,
+              "fill-layer-opacity": 0.34,
               "fill-antialias": true
             }
           }, firstSymbolLayer);
@@ -1202,6 +1202,22 @@ export default function SolarisExperience() {
     }
   };
 
+  const goToMyLocation = () => {
+    if (!("geolocation" in navigator)) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { longitude: lng, latitude: lat } = pos.coords;
+        mapRef.current?.flyTo({ center: [lng, lat], zoom: 17, pitch: 48, duration: 1200 });
+        setPlaceName("Tu ubicación");
+        setSelectedLocation({ lat, lng });
+        setSelectedPoint({ lng, lat });
+      },
+      () => { /* sin permiso: se queda Sevilla */ },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+    );
+  };
+  useEffect(() => { goToMyLocation(); }, []);
+
   const returnToSeville = () => {
     areaAnalysisRevisionRef.current += 1;
     setDrawingArea(false);
@@ -1219,7 +1235,7 @@ export default function SolarisExperience() {
   const setCurrentMoment = () => {
     const now = getMadridDateTime();
     setDate(now.date);
-    setTime(clockFromMinutes(Math.round(minutesFromClock(now.time) / 5) * 5));
+    setTime(clockFromMinutes(Math.round(minutesFromClock(now.time) / 30) * 30));
     setPlaying(false);
   };
 
@@ -1249,7 +1265,7 @@ export default function SolarisExperience() {
   const sunrise = mounted ? formatClock(solar.sunrise) : "—";
   const solarNoon = mounted ? formatClock(solar.solarNoon) : "—";
   const sunset = mounted ? formatClock(solar.sunset) : "—";
-  const sliderProgress = Math.max(0, Math.min(100, (sliderMinutes / 1435) * 100));
+  const sliderProgress = Math.max(0, Math.min(100, (sliderMinutes / 1410) * 100));
   const elevationText = mounted ? (solar.elevation > 0 ? solar.elevation.toFixed(1) + "°" : "Bajo horizonte") : "—";
   const azimuthText = mounted ? Math.round(solar.azimuth) + "°" : "—";
   const compassPoint = (bearing: number) => ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(bearing / 45) % 8];
@@ -1307,7 +1323,7 @@ export default function SolarisExperience() {
             <div className="location-current">
               <span className="pin-icon">⌖</span>
               <span>{placeName}</span>
-              <button type="button" onClick={returnToSeville} title="Volver al centro de Sevilla">Centrar</button>
+              <button type="button" onClick={goToMyLocation} title="Ir a tu ubicación">📍 Mi ubicación</button>
             </div>
           </div>
 
@@ -1336,8 +1352,8 @@ export default function SolarisExperience() {
               aria-valuetext={`${time}, hora local`}
               type="range"
               min="0"
-              max="1435"
-              step="5"
+              max="1410"
+              step="30"
               value={sliderMinutes}
               style={{ "--slider-progress": `${sliderProgress}%` } as CSSProperties}
               onChange={(event) => {
@@ -1672,7 +1688,7 @@ export default function SolarisExperience() {
             <button type="button" className="map-time-now" onClick={setCurrentMoment}>Ahora</button>
             <span className="map-time-value" aria-hidden="true">{time}</span>
             <input
-              type="range" min="0" max="1435" step="5" value={sliderMinutes}
+              type="range" min="0" max="1410" step="30" value={sliderMinutes}
               aria-label="Hora del día" aria-valuetext={`${time}, hora local`}
               style={{ "--slider-progress": `${sliderProgress}%` } as CSSProperties}
               onChange={(event) => { setTime(clockFromMinutes(Number(event.target.value))); setPlaying(false); }}

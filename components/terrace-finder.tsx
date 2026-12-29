@@ -28,6 +28,7 @@ export type TerraceResult = {
   website: string | null;
   openingHours: string | null;
   osmUrl: string;
+  outdoorSeating?: string;
 };
 
 type Props = {
@@ -250,7 +251,7 @@ export default function TerraceFinder({
                 </span>
               </button>
               <div className="terrace-result-foot">
-                <span>{result.mappedOutdoorArea ? "Terraza cartografiada" : "Ubicación aproximada"}</span>
+                <span>{result.mappedOutdoorArea ? "Terraza cartografiada" : result.outdoorSeating === "sin confirmar" ? "Terraza sin confirmar en OSM" : "Ubicación aproximada"}</span>
                 <span className="terrace-result-links">
                   <a href={"https://www.google.com/maps/dir/?api=1&destination=" + result.latitude + "," + result.longitude} target="_blank" rel="noreferrer">Cómo llegar ↗</a>
                   {result.website && <a href={result.website} target="_blank" rel="noreferrer">Web ↗</a>}

@@ -379,7 +379,7 @@ function makeTerraceCandidates(
     const id = venue.type + "/" + venue.id;
     const area = attachedAreas.get(id) ?? null;
     if (tags.outdoor_seating?.toLowerCase() === "no") continue;
-    if (!hasOutdoorSeating(tags) && !area) continue;
+    const confirmedTerrace = hasOutdoorSeating(tags) || Boolean(area);
 
     const venuePoint = getElementPoint(venue);
     if (!venuePoint) continue;
@@ -395,7 +395,9 @@ function makeTerraceCandidates(
 
     const outdoorRaw = area
       ? String(area.tags?.name ?? area.tags?.leisure ?? "zona exterior cartografiada")
-      : String(tags.outdoor_seating ?? "zona exterior próxima");
+      : confirmedTerrace
+        ? String(tags.outdoor_seating ?? "zona exterior próxima")
+        : "sin confirmar";
     const street = tags["addr:street"];
     const houseNumber = tags["addr:housenumber"];
     const address = street
@@ -425,7 +427,10 @@ function makeTerraceCandidates(
     });
   }
 
-  candidates.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  candidates.sort((a, b) =>
+    Number(b.mappedOutdoorArea || b.outdoorSeating !== "sin confirmar") -
+    Number(a.mappedOutdoorArea || a.outdoorSeating !== "sin confirmar") ||
+    a.distanceMeters - b.distanceMeters);
   return { candidates: candidates.slice(0, MAX_TERRACE_RESULTS), buildings };
 }
 
@@ -717,7 +722,9 @@ export async function POST(request: NextRequest) {
         modelSource: source,
         modelNote: candidate.mappedOutdoorArea
           ? "Zona exterior dibujada por OpenStreetMap."
-          : "OpenStreetMap indica mesas exteriores, pero no dibuja su ubicación exacta; se analiza un punto aproximado junto al local.",
+          : candidate.outdoorSeating === "sin confirmar"
+            ? "Local sin terraza confirmada en OpenStreetMap; se analiza el exterior junto al local por si tiene mesas."
+            : "OpenStreetMap indica mesas exteriores, pero no dibuja su ubicación exacta; se analiza un punto aproximado junto al local.",
         reason,
         searchedAt: dateTime.toISOString()
       };

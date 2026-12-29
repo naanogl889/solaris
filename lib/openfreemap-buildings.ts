@@ -20,7 +20,7 @@ export const OPENFREEMAP_BUILDING_LAYER = {
     [">=", ["to-number", ["get", "render_height"]], 2],
     ["<=", ["to-number", ["get", "render_height"]], 300],
     [">=", ["to-number", ["get", "render_min_height"]], 0],
-    ["<", ["to-number", ["get", "render_min_height"]], ["to-number", ["get", "render_height"]]]
+    ["<=", ["to-number", ["get", "render_min_height"]], 1]
   ],
   paint: {
     "fill-extrusion-color": ["coalesce", ["get", "colour"],
@@ -62,6 +62,7 @@ export const DETAILED_OSM_BUILDING_LAYER = {
   layout: {
     visibility: "none"
   },
+  filter: ["<=", ["coalesce", ["to-number", ["get", "minHeight"]], 0], 1],
   paint: {
     "fill-extrusion-color": [
       "interpolate", ["linear"], ["to-number", ["get", "height"]],
