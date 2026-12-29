@@ -48,6 +48,61 @@ type FieldObservation = {
   solarAzimuthDegrees: number;
 };
 
+type GooglePlacesLocation = {
+  lat: number | (() => number);
+  lng: number | (() => number);
+};
+
+type GooglePlacesEntry = {
+  id?: string;
+  location?: GooglePlacesLocation;
+};
+
+type GooglePlacesSearchElement = HTMLElement & {
+  places?: GooglePlacesEntry[];
+};
+
+type GooglePlacesTextSearchRequestElement = HTMLElement & {
+  textQuery?: string;
+};
+
+type GoogleMapsWindow = {
+  google?: {
+    maps?: {
+      importLibrary?: (library: string) => Promise<unknown>;
+    };
+  };
+};
+
+const GOOGLE_MAPS_DEMO_KEY =
+  process.env.NEXT_PUBLIC_GOOGLE_MAPS_DEMO_KEY?.trim() || "";
+let googleMapsDemoScriptPromise: Promise<void> | null = null;
+
+function loadGoogleMapsDemoScript(apiKey: string): Promise<void> {
+  const mapsWindow = window as unknown as GoogleMapsWindow;
+  if (mapsWindow.google?.maps?.importLibrary) return Promise.resolve();
+  if (googleMapsDemoScriptPromise) return googleMapsDemoScriptPromise;
+
+  googleMapsDemoScriptPromise = new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.dataset.solarisGoogleMaps = "true";
+    script.src =
+      "https://maps.googleapis.com/maps/api/js?key=" +
+      encodeURIComponent(apiKey) +
+      "&v=weekly&loading=async";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      googleMapsDemoScriptPromise = null;
+      reject(new Error("No se pudo cargar Google Maps Platform."));
+    };
+    document.head.appendChild(script);
+  });
+
+  return googleMapsDemoScriptPromise;
+}
+
 function minutesFromClock(value: string): number {
   const parts = value.split(":").map(Number);
   return (parts[0] || 0) * 60 + (parts[1] || 0);
@@ -205,6 +260,12 @@ export default function SolarisExperience() {
   const [playing, setPlaying] = useState(false);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
+  const googlePlacesContainerRef = useRef<HTMLDivElement | null>(null);
+  const googlePlacesRequestRef = useRef<GooglePlacesTextSearchRequestElement | null>(null);
+  const googlePlacesQueryRef = useRef("");
+  const [googlePlacesReady, setGooglePlacesReady] = useState(false);
+  const [googlePlacesQuery, setGooglePlacesQuery] = useState("");
+  const [googlePlacesError, setGooglePlacesError] = useState("");
   const [suggestions, setSuggestions] = useState<Array<{
     lat: string;
     lon: string;
@@ -1190,11 +1251,120 @@ export default function SolarisExperience() {
     setMobilePanelOpen(false);
   };
 
+  // Google Places UI Kit is optional. Without a Demo Key, SOLARIS keeps
+  // its existing free OpenStreetMap/Nominatim search.
+  useEffect(() => {
+    if (!mounted || !GOOGLE_MAPS_DEMO_KEY || !googlePlacesContainerRef.current) return;
+
+    let disposed = false;
+    const container = googlePlacesContainerRef.current;
+
+    const initialiseGooglePlaces = async () => {
+      try {
+        await loadGoogleMapsDemoScript(GOOGLE_MAPS_DEMO_KEY);
+        const importLibrary =
+          (window as unknown as GoogleMapsWindow).google?.maps?.importLibrary;
+        if (!importLibrary) throw new Error("No está disponible la biblioteca de Google Maps.");
+
+        await importLibrary("places");
+        if (disposed || !container) return;
+
+        const placeSearch = document.createElement(
+          "gmp-place-search"
+        ) as GooglePlacesSearchElement;
+        placeSearch.setAttribute("selectable", "");
+        placeSearch.style.display = "block";
+        placeSearch.style.width = "100%";
+        placeSearch.style.colorScheme = "light";
+
+        const allContent = document.createElement("gmp-place-all-content");
+        const textSearchRequest = document.createElement(
+          "gmp-place-text-search-request"
+        ) as GooglePlacesTextSearchRequestElement;
+        textSearchRequest.setAttribute("max-result-count", "5");
+        placeSearch.append(allContent, textSearchRequest);
+
+        const handlePlaceLoad = () => {
+          setSearching(false);
+          const places = placeSearch.places || [];
+          if (googlePlacesQueryRef.current && places.length === 0) {
+            setMapMessage("Google Maps no ha encontrado resultados. Prueba otra búsqueda.");
+          } else if (places.length > 0) {
+            setMapMessage("");
+          }
+        };
+
+        const handlePlaceSelect = (event: Event) => {
+          const selectedEvent = event as Event & { place?: GooglePlacesEntry };
+          const selectedPlace = selectedEvent.place;
+          const location = selectedPlace?.location;
+
+          if (!location) {
+            setMapMessage("No se ha podido obtener la ubicación de ese resultado. Prueba otro.");
+            return;
+          }
+
+          const lat = typeof location.lat === "function" ? location.lat() : location.lat;
+          const lng = typeof location.lng === "function" ? location.lng() : location.lng;
+          if (!Number.isFinite(lat) || !Number.isFinite(lng) || !mapRef.current) {
+            setMapMessage("No se ha podido centrar el mapa en ese resultado.");
+            return;
+          }
+
+          areaAnalysisRevisionRef.current += 1;
+          setDrawingArea(false);
+          setAreaVertices([]);
+          setAreaReport(null);
+          setAreaStatus("");
+          setAreaSourceLabel("");
+          setSelectedTerraceId(null);
+          mapRef.current.flyTo({
+            center: [lng, lat],
+            zoom: 17.5,
+            pitch: 48,
+            bearing: 0,
+            duration: 1200
+          });
+          setPlaceName("Ubicación seleccionada");
+          setSelectedLocation({ lat, lng });
+          setSelectedPoint({ lng, lat });
+          setSearch("");
+          setSuggestions([]);
+          setGooglePlacesQuery("");
+          googlePlacesQueryRef.current = "";
+          setMapMessage("");
+          setMobilePanelOpen(false);
+        };
+
+        placeSearch.addEventListener("gmp-load", handlePlaceLoad);
+        placeSearch.addEventListener("gmp-select", handlePlaceSelect);
+        container.replaceChildren(placeSearch);
+        googlePlacesRequestRef.current = textSearchRequest;
+        setGooglePlacesError("");
+        setGooglePlacesReady(true);
+      } catch {
+        if (!disposed) {
+          setGooglePlacesError(
+            "Google Places no se ha podido cargar. La búsqueda gratuita de OpenStreetMap sigue disponible."
+          );
+        }
+      }
+    };
+
+    void initialiseGooglePlaces();
+
+    return () => {
+      disposed = true;
+      googlePlacesRequestRef.current = null;
+      if (container) container.replaceChildren();
+    };
+  }, [mounted]);
+
   useEffect(() => {
     let cancelled = false;
     const query = search.trim();
     setSuggestions([]);
-    if (query.length < 3) return;
+    if (googlePlacesReady || query.length < 3) return;
 
     const timer = window.setTimeout(async () => {
       try {
@@ -1219,15 +1389,24 @@ export default function SolarisExperience() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [search]);
+  }, [search, googlePlacesReady]);
 
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = search.trim();
     if (!query) return;
 
-    setSearching(true);
     setSuggestions([]);
+    if (googlePlacesReady && googlePlacesRequestRef.current) {
+      googlePlacesQueryRef.current = query;
+      setGooglePlacesQuery(query);
+      setMapMessage("");
+      setSearching(true);
+      googlePlacesRequestRef.current.textQuery = query;
+      return;
+    }
+
+    setSearching(true);
     try {
       const center = mapRef.current?.getCenter();
       const params = new URLSearchParams({ q: query });
@@ -1370,7 +1549,7 @@ export default function SolarisExperience() {
                 aria-label="Buscar un bar, restaurante o dirección"
                 role="combobox"
                 aria-autocomplete="list"
-                aria-expanded={suggestions.length > 0}
+                aria-expanded={suggestions.length > 0 || (googlePlacesReady && Boolean(googlePlacesQuery))}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Busca un bar, restaurante o calle"
@@ -1394,7 +1573,32 @@ export default function SolarisExperience() {
                 ))}
               </ul>
             )}
-            <p className="open-search-note">Búsqueda gratuita con datos abiertos · OpenStreetMap</p>
+            <p className="open-search-note">
+              {googlePlacesReady
+                ? "Google Maps · clave demo gratuita · 100 solicitudes diarias por API"
+                : googlePlacesError || "Búsqueda gratuita con datos abiertos · OpenStreetMap"}
+              {!googlePlacesReady && !GOOGLE_MAPS_DEMO_KEY && (
+                <>
+                  {" · "}
+                  <a
+                    href="https://mapsplatform.google.com/maps-demo-key/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Activar Google Maps demo
+                  </a>
+                </>
+              )}
+            </p>
+            {googlePlacesReady && googlePlacesQuery && (
+              <p className="google-places-heading">Resultados de Google Maps</p>
+            )}
+            <div
+              ref={googlePlacesContainerRef}
+              className="google-places-results"
+              hidden={!googlePlacesReady || !googlePlacesQuery}
+              aria-label="Resultados de búsqueda de Google Maps"
+            />
             <div className="location-current">
               <span className="pin-icon">⌖</span>
               <span>{placeName}</span>
