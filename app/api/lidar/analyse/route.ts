@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
     const manifestResponse = await fetch(manifestUrl.toString(), {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(12000),
-      cache: "no-store"
+      next: { revalidate: 3600 }
     });
     if (!manifestResponse.ok) throw new Error("No se pudo consultar el manifiesto LiDAR (" + manifestResponse.status + ").");
     const manifest = parseLidarManifest(await manifestResponse.json());
