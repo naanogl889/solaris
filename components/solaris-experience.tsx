@@ -1160,7 +1160,8 @@ export default function SolarisExperience() {
 
     setSearching(true);
     try {
-      const response = await fetch("/api/geocode?q=" + encodeURIComponent(query));
+      const c = mapRef.current?.getCenter();
+      const response = await fetch("/api/geocode?q=" + encodeURIComponent(query) + (c ? `&lat=${c.lat}&lng=${c.lng}` : ""));
       if (!response.ok) throw new Error("No se ha podido buscar la dirección.");
       const results = await response.json() as Array<{ lat: string; lon: string; display_name: string }>;
       if (!results.length) {
@@ -1314,7 +1315,7 @@ export default function SolarisExperience() {
                 aria-label="Buscar una dirección o lugar"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Escribe una calle, plaza o barrio"
+                placeholder="Busca un bar, calle o plaza"
               />
               <button type="submit" disabled={searching} aria-label="Buscar lugar">
                 {searching ? "…" : "↗"}
