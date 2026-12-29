@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { analyseAreaSunExposure, getAreaBounds } from "@/lib/area-analysis";
+import { parseOsmBuildingHeights } from "@/lib/building-heights";
 import { isSurfaceShadowedAtUtm, lonLatToUtm30, sampleElevation } from "@/lib/elevation";
 import { loadLidarAreaSurface } from "@/lib/lidar-cog";
 import { parseLidarManifest } from "@/lib/lidar-coverage";
-import { getSolarMetrics } from "@/lib/solar";
+import { getSolarMetrics, type BuildingFeature } from "@/lib/solar";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ const TIMES = {
   afternoon: { localLabel: "15:00 CET", dateTime: "2026-12-29T14:00:00.000Z" }
 } as const;
 
+const osmCache = new Map<string, { expiresAt: number; promise: Promise<BuildingFeature[]> }>();
+
 function sameSecret(actual: string, expected: string): boolean {
   if (!actual || actual.length !== expected.length) return false;
   let mismatch = 0;
@@ -40,6 +43,70 @@ function makeSquareRing(lon: number, lat: number, halfWidthMeters = 7.5): number
     [lon - dLon, lat + dLat],
     [lon - dLon, lat - dLat]
   ];
+}
+
+async function loadOsmBuildings(ring: number[][]): Promise<BuildingFeature[]> {
+  const bounds = getAreaBounds(ring);
+  if (!bounds) throw new Error("Invalid OSM test area.");
+  const centreLatitude = (bounds.south + bounds.north) / 2;
+  const latitudePadding = 450 / 110574;
+  const longitudePadding = 450 / (111320 * Math.max(0.15, Math.cos(centreLatitude * Math.PI / 180)));
+  const south = bounds.south - latitudePadding;
+  const west = bounds.west - longitudePadding;
+  const north = bounds.north + latitudePadding;
+  const east = bounds.east + longitudePadding;
+  const key = [south, west, north, east].map(v => v.toFixed(5)).join(":");
+  const cached = osmCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.promise;
+
+  const query = '[out:json][timeout:25];(way["building"](' +
+    south + "," + west + "," + north + "," + east +
+    '););out geom tags;';
+  const endpoints = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter"
+  ];
+  const promise = Promise.any(endpoints.map(async endpoint => {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "SOLARIS/0.2 urban sunlight explorer"
+      },
+      body: "data=" + encodeURIComponent(query),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error("OSM Overpass HTTP " + response.status);
+    const data = await response.json() as { elements?: Array<Record<string, unknown>> };
+    const features: BuildingFeature[] = [];
+    for (const element of data.elements ?? []) {
+      if (element.type !== "way" || !Array.isArray(element.geometry)) continue;
+      const tags = element.tags && typeof element.tags === "object"
+        ? element.tags as Record<string, unknown>
+        : {};
+      if (!tags.building) continue;
+      const coordinates = (element.geometry as Array<{lon?:number;lat?:number}>)
+        .filter(point => Number.isFinite(point.lon) && Number.isFinite(point.lat))
+        .map(point => [point.lon as number, point.lat as number]);
+      if (coordinates.length < 4) continue;
+      const first = coordinates[0], last = coordinates[coordinates.length - 1];
+      if (first[0] !== last[0] || first[1] !== last[1]) coordinates.push([...first]);
+      features.push({
+        type: "Feature",
+        id: typeof element.id === "number" ? element.id : undefined,
+        properties: { ...parseOsmBuildingHeights(tags), name: typeof tags.name === "string" ? tags.name : undefined },
+        geometry: { type: "Polygon", coordinates: [coordinates] }
+      });
+    }
+    return features;
+  }));
+  osmCache.set(key, { expiresAt: Date.now() + 15 * 60 * 1000, promise });
+  try {
+    return await promise;
+  } catch (error) {
+    osmCache.delete(key);
+    throw error;
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -70,7 +137,7 @@ export async function GET(request: NextRequest) {
     const manifestResponse = await fetch(manifestUrl.toString(), {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(12000),
-      cache: "no-store"
+      next: { revalidate: 3600 }
     });
     if (!manifestResponse.ok) throw new Error("Manifest request failed: HTTP " + manifestResponse.status);
     const manifest = parseLidarManifest(await manifestResponse.json());
@@ -79,6 +146,11 @@ export async function GET(request: NextRequest) {
     const ring = makeSquareRing(areaCase.lon, areaCase.lat);
     const areaBounds = getAreaBounds(ring);
     if (!areaBounds) throw new Error("Could not calculate test area bounds.");
+
+    const osmStarted = Date.now();
+    const buildings = await loadOsmBuildings(ring);
+    const osmMs = Date.now() - osmStarted;
+
     const lower = lonLatToUtm30(areaBounds.west, areaBounds.south);
     const upper = lonLatToUtm30(areaBounds.east, areaBounds.north);
     const lidarBounds: [number, number, number, number] = [
@@ -93,9 +165,7 @@ export async function GET(request: NextRequest) {
     const surfaceLoadMs = Date.now() - surfaceStarted;
 
     const analysisStarted = Date.now();
-    // Empty OSM input deliberately isolates the classified NPC02 raster ray model.
-    // The production UI supplies its own OSM building features in normal area requests.
-    const areaResult = analyseAreaSunExposure(ring, [], new Date(instant.dateTime), {
+    const areaResult = analyseAreaSunExposure(ring, buildings, new Date(instant.dateTime), {
       dtm: surface.dtm,
       dsm: surface.buildings,
       dsmVegetation: surface.vegetation,
@@ -146,19 +216,24 @@ export async function GET(request: NextRequest) {
       resolutionMeters: surface.resolutionMeters,
       tileCount: surface.tileIds.length,
       tileIds: surface.tileIds,
+      osmBuildingCount: buildings.length,
+      osmLoadMs: osmMs,
+      osmAvailable: buildings.length > 0,
       area: areaResult,
       point: pointResult,
       timingsMs: {
         manifest: manifestMs,
+        osm: osmMs,
         surfaceLoad: surfaceLoadMs,
         areaAnalysis: analysisMs,
         pointCheck: pointMs,
         total: Date.now() - totalStarted
       },
       caveats: [
-        "QA isolates NPC02 raster surfaces with an empty OSM building-feature list; production area requests may additionally use OSM building prisms where LiDAR rays are incomplete.",
-        "The point result is a model prediction at server time, not an observed field label.",
-        "An insufficient point status means the system refused to guess where coverage is incomplete."
+        "Area samples are excluded when they fall inside known OSM building footprints, matching the production area workflow.",
+        "Where LiDAR line-of-sight is incomplete, the area model may use OSM building prisms; terrainRayCoveragePercent reports NPC02-complete rays separately.",
+        "Point result is a model prediction at server time, not an observed field label.",
+        "Vegetation output is potential canopy occlusion, not a measured opaque shadow."
       ]
     }, { headers: { "Cache-Control": "private, no-store", "X-Lidar-Dataset": "PNOA-LiDAR-3", "X-Lidar-Classification": "NPC02" } });
   } catch (error) {
