@@ -18,20 +18,20 @@ Los tiempos corresponden a consultas reales de Preview. Alguna llamada necesitó
 - **Cobertura de muestras geométricas:** proporción aproximada del polígono que queda muestreable después de excluir huellas de edificios. No es cobertura LiDAR.
 - **Sol ahora:** porcentaje de muestras de suelo que reciben sol directo en el instante indicado.
 - **Horas medias:** promedio diario estimado por muestra, calculado en pasos de 30 minutos entre salida y puesta de sol. No cambia entre las dos horas de consulta porque resume el día completo.
-- **Vegetación:** se recoge como potencial de oclusión de copa, no como muro opaco. La métrica se ha corregido después de esta batería para usar solo rayos vegetales completos como denominador y mostrar su cobertura por separado; los porcentajes vegetales siguientes son valores de la versión anterior y no deben usarse como referencia final.
+- **Vegetación:** se recoge como potencial de oclusión de copa, no como muro opaco. La métrica se ha corregido para usar solo rayos vegetales completos como denominador y mostrar su cobertura por separado. En la repetición de Parque Central, el potencial de oclusión vegetal fue 52,0–55,2 % de los rayos vegetales completos, con cobertura de esos rayos del 85,3–100 %. Es potencial de copa, no sombra opaca confirmada.
 
 ## Resultados
 
 | Zona | Municipio | Muestras elegibles | Cobertura geométrica | Cobertura terreno | Rayos NPC02 completos | Sol 10:30 | Sol 15:00 | Horas medias/día |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Bloques residenciales Ciudad Aljarafe | Mairena | 225 | 100,0 % | 100,0 % | 83,2–84,9 % | 100,0 % | 26,7 % | 4,48 |
-| Trama residencial / patio candidato Metromar I | Mairena | 225 | 100,0 % | 92,4 % | 89,0–89,3 % | 22,7 % | 7,6 % | 1,08 |
+| Trama residencial al suroeste de Metromar | Mairena | 225 | 100,0 % | 92,4 % | 89,0–89,3 % | 22,7 % | 7,6 % | 1,08 |
 | Calle Navarro Caro (casco) | Tomares | 105 | 46,7 % | 76,2 % | 76,2 % | 1,0 % | 4,8 % | 0,19 |
 | Plaza de la Constitución | Tomares | 225 | 100,0 % | 96,9 % | 96,8 % | 37,3 % | 21,8 % | 2,38 |
-| Parque Central | Mairena | 225 | 100,0 % | 100,0 % | 81,0–83,1 % | 100,0 % | 100,0 % | 8,93 |
+| Parque Central (coordenada corregida) | Mairena | 225 | 100,0 % | 100,0 % | 87,5–89,2 % | 100,0 % | 100,0 % | 9,05 |
 | Parque Olivar del Zaudín | Tomares | 225 | 100,0 % | 100,0 % | 100,0 % | 100,0 % | 100,0 % | 9,50 |
 
-**Importante sobre Navarro Caro:** el 46,7 % de cobertura geométrica se debe principalmente a que muchas muestras caen dentro de huellas de edificios y se excluyen antes del cálculo. No significa que solo el 46,7 % de la cuadrícula tenga datos LiDAR. De los 105 puntos de suelo restantes, el 76,2 % dispone de DTM válido. El punto central elegido para la comprobación puntual no tenía celda DTM válida y el endpoint se negó a emitir un resultado. Es un rechazo seguro, no un falso “sol” o “sombra”.
+**Corrección geográfica de Parque Central:** la primera coordenada de ensayo estaba desplazada respecto al punto publicado del parque. Se repitió el análisis en 37.34593, −6.05146; los resultados de la tabla y los tiempos corresponden a esta ubicación corregida. La ficha de ubicación sitúa el parque en Urb. Rivera de Porzuna, 16. **Importante sobre Navarro Caro:** el 46,7 % de cobertura geométrica se debe principalmente a que muchas muestras caen dentro de huellas de edificios y se excluyen antes del cálculo. No significa que solo el 46,7 % de la cuadrícula tenga datos LiDAR. De los 105 puntos de suelo restantes, el 76,2 % dispone de DTM válido. El punto central elegido para la comprobación puntual no tenía celda DTM válida y el endpoint se negó a emitir un resultado. Es un rechazo seguro, no un falso “sol” o “sombra”.
 
 ### Teselas y edificios consultados
 
@@ -41,12 +41,12 @@ Los tiempos corresponden a consultas reales de Preview. Alguna llamada necesitó
 | Metromar I | 4 | 46 |
 | Navarro Caro | 2 | 143 |
 | Plaza de la Constitución | 1 | 160 |
-| Parque Central | 3 | 214 |
+| Parque Central (coordenada corregida) | 4 | 186 |
 | Olivar del Zaudín | 4 | 74 |
 
 ### Rendimiento observado
 
-- Tiempo total de análisis por zona: aproximadamente **2,0–6,3 s**.
+- Tiempo total de análisis por zona: aproximadamente **2,0–6,3 s**; Parque Central en la coordenada corregida respondió en 3,5–4,9 s.
 - Lectura de COG para el mosaico: aproximadamente **1,9–4,4 s**.
 - Cálculo del análisis de área: **3–154 ms**.
 - La recuperación de COG es el principal coste de latencia; el cálculo geométrico/solar no lo es.
@@ -83,7 +83,7 @@ Protocolo recomendado:
 
 1. Usar días despejados, sin nubosidad que altere la luz directa.
 2. Elegir suelo público y accesible, evitando interiores de edificios y puntos debajo de copas, toldos, pérgolas o marquesinas para la puntuación del modelo de edificios.
-3. Seleccionar el punto exacto en el mapa y registrar la observación inmediatamente. La API calcula la predicción LiDAR en ese momento; no se debe cambiar la hora después de pulsar.
+3. Seleccionar el punto exacto en el mapa y registrar la observación inmediatamente. La API calcula la predicción LiDAR en ese momento; no se debe cambiar la hora después de pulsar. Para Parque Central se ha usado la referencia 37.34593, −6.05146; para Olivar del Zaudín, 37.36726, −6.05234.
 4. Muestrear al menos cinco ubicaciones por tipología: bloques residenciales, patios abiertos, calle estrecha, plaza, parque urbano y arbolado. Repetir en mañana y tarde.
 5. Exportar `solaris-observaciones-campo.csv` desde el mismo navegador donde se registraron las observaciones.
 6. Ejecutar `python3 scripts/lidar/validate-observations.py --input solaris-observaciones-campo.csv --output informe-validacion-campo.json`.
