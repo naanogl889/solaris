@@ -192,6 +192,7 @@ export default function SolarisExperience() {
   const loadBuildingsRef = useRef<((force: boolean) => void) | null>(null);
   const redrawShadowRasterRef = useRef<(() => void) | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [mapStyleLoaded, setMapStyleLoaded] = useState(false);
   const [initialSelection] = useState(() => {
     const now = getMadridDateTime();
     return {
@@ -568,6 +569,7 @@ export default function SolarisExperience() {
           map.on("mouseleave", "solaris-terraces-points", () => {
             map.getCanvas().style.cursor = "crosshair";
           });
+          setMapStyleLoaded(true);
 
           map.getCanvas().style.cursor = "crosshair";
           map.on("click", (event) => {
@@ -836,7 +838,7 @@ export default function SolarisExperience() {
     (map.getSource("solaris-terraces") as GeoJSONSource).setData({
       type: "FeatureCollection", features
     } as never);
-  }, [terraceMapResults, selectedTerraceId]);
+  }, [terraceMapResults, selectedTerraceId, mapStyleLoaded]);
 
   useEffect(() => {
     const map = mapRef.current;
