@@ -100,10 +100,15 @@ export default function TerraceFinder({
     }
   }, [selectedDateTime]);
 
-  const visibleResults = useMemo(
-    () => results.filter((result) => terraceMatchesFilter(result.exposure, filter)),
-    [results, filter]
-  );
+  const visibleResults = useMemo(() => {
+    const filtered = results.filter((result) => terraceMatchesFilter(result.exposure, filter));
+    // Best exposure first for the chosen filter, nearest first as tiebreak.
+    return [...filtered].sort((a, b) => {
+      const score = (r: TerraceResult) => filter === "shade"
+        ? (r.shadePercent ?? -1) : (r.sunlitPercent ?? -1);
+      return score(b) - score(a) || a.distanceMeters - b.distanceMeters;
+    });
+  }, [results, filter]);
   const mixedCount = results.filter((result) => result.exposure === "mixed").length;
   const unknownCount = results.filter((result) => result.exposure === "unknown").length;
 
@@ -148,8 +153,11 @@ export default function TerraceFinder({
         ? "Resultados calculados con el modelo solar del lugar."
         : "No se han encontrado terrazas registradas en esta zona."));
     } catch (error) {
-      const text = error instanceof Error ? error.message : "La búsqueda de terrazas no está disponible.";
-      setMessage(text);
+      const timedOut = error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      setMessage(timedOut
+        ? "La búsqueda ha tardado demasiado. Prueba con un radio menor o inténtalo de nuevo."
+        : error instanceof Error ? error.message : "La búsqueda de terrazas no está disponible.");
     } finally {
       setLoading(false);
     }

@@ -72,7 +72,7 @@ type SampleRef = {
   utm: { x: number; y: number };
   tileKey: string;
 };
-type TerraceResult = TerraceCandidate & {
+type TerraceResult = Omit<TerraceCandidate, "tags" | "samples"> & {
   exposure: TerraceExposure;
   sunlitPercent: number | null;
   shadePercent: number | null;
@@ -291,24 +291,45 @@ function cleanWebsite(value: string | undefined): string | null {
   }
 }
 
+const overpassCache = new Map<string, { at: number; elements: OSMElement[] }>();
+
 async function fetchOverpass(query: string): Promise<OSMElement[]> {
-  const requests = OVERPASS_ENDPOINTS.map(async (endpoint) => {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "SOLARIS/0.3 terrace sunlight finder",
-        "Accept": "application/json"
-      },
-      body: "data=" + encodeURIComponent(query),
-      signal: AbortSignal.timeout(18000)
-    });
-    if (!response.ok) throw new Error("Overpass respondió con " + response.status + ".");
-    const payload = await response.json() as { elements?: OSMElement[] };
-    if (!Array.isArray(payload.elements)) throw new Error("Overpass devolvió una respuesta incompleta.");
-    return payload.elements;
-  });
-  return await Promise.any(requests);
+  const cached = overpassCache.get(query);
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.elements;
+  let lastError: unknown = null;
+  // Sequential fallback: racing both mirrors doubles their load and the
+  // loser keeps running server-side. One at a time is kinder and as fast
+  // when the first mirror is healthy.
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": "SOLARIS/0.3 terrace sunlight finder",
+          "Accept": "application/json"
+        },
+        body: "data=" + encodeURIComponent(query),
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!response.ok) throw new Error("Overpass respondió con " + response.status + ".");
+      const payload = await response.json() as { elements?: OSMElement[]; remark?: string };
+      if (!Array.isArray(payload.elements)) throw new Error("Overpass devolvió una respuesta incompleta.");
+      if (payload.remark && /timed out|runtime error/i.test(payload.remark) && !payload.elements.length) {
+        throw new Error("Overpass agotó el tiempo de consulta.");
+      }
+      overpassCache.set(query, { at: Date.now(), elements: payload.elements });
+      if (overpassCache.size > 24) {
+        const oldest = [...overpassCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+        if (oldest) overpassCache.delete(oldest[0]);
+      }
+      return payload.elements;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  console.error("SOLARIS Overpass unavailable:", lastError);
+  throw new Error("El servicio de datos de OpenStreetMap no responde ahora mismo. Inténtalo de nuevo en unos segundos.");
 }
 
 function makeTerraceCandidates(
@@ -640,7 +661,8 @@ export async function POST(request: NextRequest) {
     !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
     !Number.isFinite(latitude) || latitude < -80 || latitude > 84 ||
     !Number.isFinite(radiusMeters) || radiusMeters < 300 || radiusMeters > MAX_RADIUS_METERS ||
-    !Number.isFinite(dateTime.getTime())
+    !Number.isFinite(dateTime.getTime()) ||
+    dateTime.getUTCFullYear() < 2000 || dateTime.getUTCFullYear() > 2100
   ) {
     return NextResponse.json({ error: "El punto, el radio o la fecha/hora de búsqueda no son válidos." }, { status: 400 });
   }
@@ -682,8 +704,9 @@ export async function POST(request: NextRequest) {
         : classified.exposure === "unknown"
           ? "Cobertura insuficiente en el punto o en la dirección del rayo solar."
           : null;
+      const { tags: _tags, samples: _samples, ...publicCandidate } = candidate;
       return {
-        ...candidate,
+        ...publicCandidate,
         exposure: classified.exposure,
         sunlitPercent: classified.sunlitPercent,
         shadePercent: classified.shadePercent,
