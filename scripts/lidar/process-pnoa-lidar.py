@@ -291,14 +291,21 @@ def main() -> int:
         final = output_dir / f"{tile_id}.{layer}.cog.tif"
         print(f"Procesando {layer}: {limits} → {output_type}")
         pdal_pipeline(source, intermediate, snapped, limits, output_type, window_size, source_crs)
-        run([
-            "gdal_translate", "-q", "-of", "COG",
+        translate = ["gdal_translate", "-q", "-of", "COG"]
+        if layer == "coverage":
+            # Point counts only need >0 semantics; Byte keeps COGs small
+            # enough for free-tier object storage. Counts cap at 255.
+            translate += ["-ot", "Byte", "-a_nodata", "0",
+                          "-co", "PREDICTOR=2"]
+        else:
+            translate += ["-co", "PREDICTOR=FLOATING_POINT"]
+        translate += [
             "-co", "COMPRESS=DEFLATE",
-            "-co", "PREDICTOR=FLOATING_POINT",
             "-co", "BLOCKSIZE=512",
             "-co", "RESAMPLING=AVERAGE",
             str(intermediate), str(final),
-        ])
+        ]
+        run(translate)
         intermediate.unlink(missing_ok=True)
         metadata[layer] = gdal_metadata(final)
         final_paths[layer] = final
