@@ -21,7 +21,7 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 - Base cartográfica Positron de OpenFreeMap y edificios 3D desde el mismo origen vectorial OpenMapTiles, sin mezclar huellas de proveedores distintos ni esperar a Overpass.
 - Consulta en segundo plano de huellas OSM mediante Overpass para las sombras y la comprobación puntual; los dos servidores se consultan en paralelo y las respuestas se cachean durante 30 minutos.
 - Buscador de establecimientos con sugerencias (hasta cinco), selección directa y centrado del mapa; búsqueda de nombres comerciales mediante Photon y Overpass, con direcciones verificadas para los distintos negocios Jaramillo de Tomares.
-- Integración opcional del Places UI Kit oficial para autocompletado y ficha de lugar. En entornos con facturación del EEE, el nombre/dirección se muestran dentro del UI Kit; SOLARIS usa únicamente coordenadas para centrar MapLibre. Sin clave Google configurada permanece disponible el buscador de fuentes abiertas.
+- Buscador gratuito sin claves ni facturación: autocompletado de Photon (OpenStreetMap), tolerancia a errores tipográficos y búsqueda complementaria de nombres comerciales con Overpass. Los resultados se ordenan dando prioridad a establecimientos cercanos y se muestran con atribución a OpenStreetMap.
 - Extrusión 3D de edificios, diferenciando alturas OSM explícitas, estimaciones por plantas, datos vectoriales y alturas genéricas.
 - Capa de sombra georreferenciada que barre cada huella de edificio según el vector solar, conservando mejor entrantes y patios que una envolvente convexa.
 - Consulta ampliada de edificios hacia el lado desde el que llega la luz para captar sombras que entran desde fuera de la vista.
