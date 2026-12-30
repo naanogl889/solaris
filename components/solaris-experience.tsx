@@ -90,18 +90,26 @@ function loadGoogleMapsDemoScript(apiKey: string): Promise<void> {
     script.src =
       "https://maps.googleapis.com/maps/api/js?key=" +
       encodeURIComponent(apiKey) +
-      "&v=weekly&loading=async";
+      "&v=weekly&libraries=places&loading=async&callback=__solarisGoogleReady";
     script.async = true;
     script.defer = true;
     script.referrerPolicy = "strict-origin-when-cross-origin";
+    (window as unknown as Record<string, unknown>).__solarisGoogleReady = () => {
+      window.clearTimeout(timeout);
+      resolve();
+    };
     const timeout = window.setTimeout(() => {
       googleMapsDemoScriptPromise = null;
       script.remove();
       reject(new Error("Google Maps no respondió en 12 segundos."));
     }, 12000);
     script.onload = () => {
-      window.clearTimeout(timeout);
-      resolve();
+      // With loading=async the callback fires when libraries are ready;
+      // resolve on load only if importLibrary already exists.
+      if ((window as unknown as GoogleMapsWindow).google?.maps?.importLibrary) {
+        window.clearTimeout(timeout);
+        resolve();
+      }
     };
     script.onerror = () => {
       window.clearTimeout(timeout);
