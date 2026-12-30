@@ -216,7 +216,7 @@ export default function TerraceFinder({
       <p className="terrace-moment-note">
         {mode === "now"
           ? "Se consulta el instante exacto en el que pulses buscar."
-          : "Visor: " + formatMoment(selectedDateTime.toISOString()) + " · Europe/Madrid."}
+          : "Para el " + formatMoment(selectedDateTime.toISOString())}
       </p>
       <button type="button" className="terrace-search-button" onClick={runSearch} disabled={loading}>
         {loading ? <><span className="terrace-spinner" /> Calculando terrazas…</> : <><span aria-hidden="true">⌕</span> Buscar terrazas en esta zona</>}
@@ -262,7 +262,7 @@ export default function TerraceFinder({
                 <p className="terrace-result-warning">Posible sombra de árboles en {Math.round(result.vegetationPotentialPercent)}% de las muestras con rayo vegetal completo.</p>
               )}
               {result.exposure === "unknown" && result.reason && <p className="terrace-result-warning">{result.reason}</p>}
-              <p className="terrace-result-source">{result.modelSource} · Cobertura LiDAR: {Math.round(result.lidarCoveragePercent)}%</p>
+              <p className="terrace-result-source">{result.lidarCoveragePercent >= 50 ? "Cálculo con datos LiDAR de alta precisión" : "Estimación orientativa"}</p>
             </article>
           ))}
           {visibleResults.length > 5 && (

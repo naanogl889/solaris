@@ -1317,7 +1317,7 @@ export default function SolarisExperience() {
           if (googlePlacesQueryRef.current && places.length === 0) {
             setSearchStatus('Sin resultados para "' + googlePlacesQueryRef.current + '". Prueba con otro término o municipio.');
           } else if (places.length > 0) {
-            setSearchStatus(places.length + " resultados de Google. Selecciona un establecimiento para centrar el mapa.");
+            setSearchStatus((places.length === 1 ? "1 resultado" : places.length + " resultados") + " de Google. Toca uno para verlo en el mapa.");
           }
         };
 
@@ -1490,7 +1490,7 @@ export default function SolarisExperience() {
         goToResult(results[0]);
       } else {
         setSuggestions(results.slice(0, 8));
-        setSearchStatus(results.length + " resultados encontrados. Selecciona uno para centrar el mapa.");
+        setSearchStatus((results.length === 1 ? "1 resultado encontrado" : results.length + " resultados encontrados") + ". Toca uno para verlo en el mapa.");
       }
     } catch (error) {
       const timedOut = error instanceof DOMException && error.name === "TimeoutError";
@@ -1590,6 +1590,12 @@ export default function SolarisExperience() {
       </header>
 
 
+      {mounted && solar.elevation <= 0 && (
+        <div className="night-banner" role="status">
+          <span>🌙 Ahora es de noche aquí. Mira cómo dará el sol mañana:</span>
+          <button type="button" onClick={() => { setTime("13:00"); setPlaying(false); }}>Mañana a las 13:00 ☼</button>
+        </div>
+      )}
       <section className="workspace" aria-label="Explorador solar urbano">
         <aside className={mobilePanelOpen ? "control-panel mobile-panel-open" : "control-panel"}>
           <div className="mobile-sheet-toggle">
@@ -1620,7 +1626,7 @@ export default function SolarisExperience() {
                   setSearch(event.target.value);
                   setSearchStatus("");
                 }}
-                placeholder="Busca un bar, restaurante o calle"
+                placeholder="Bar, calle o plaza"
               />
               <button type="submit" disabled={searching} aria-label="Buscar lugar">
                 {searching ? "…" : "↗"}
@@ -1646,7 +1652,7 @@ export default function SolarisExperience() {
             )}
             <p className="open-search-note">
               {googlePlacesReady
-                ? "Google Maps · clave demo gratuita · 100 solicitudes diarias por API"
+                ? "Resultados de Google Maps"
                 : googlePlacesError || "Búsqueda gratuita con datos abiertos · OpenStreetMap"}
               {!googlePlacesReady && !GOOGLE_MAPS_DEMO_KEY && (
                 <>

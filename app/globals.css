@@ -1786,3 +1786,7 @@ h1 em { color: #8b693f; }
   /* Keep the map's own attribution clear of the floating time slider. */
   .map-credit { bottom: calc(168px + env(safe-area-inset-bottom)) !important; right: 12px; z-index: 4; }
 }
+
+.night-banner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px);left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:rgba(16,24,40,.92);color:#fff;padding:10px 14px;border-radius:999px;font-size:14px;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.night-banner button{background:#f5b301;color:#1a1a1a;border:0;border-radius:999px;padding:8px 14px;font-weight:700;min-height:40px;white-space:nowrap}
+@media (max-width:760px){.night-banner{top:calc(env(safe-area-inset-top,0px) + 12px);flex-wrap:wrap;justify-content:center;text-align:center;border-radius:20px}}
