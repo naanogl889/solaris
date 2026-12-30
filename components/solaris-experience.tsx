@@ -529,12 +529,12 @@ export default function SolarisExperience() {
             type: "fill",
             source: "solaris-shadows",
             paint: {
-              "fill-color": "#263c4b",
+              "fill-color": "#1d3557",
               // Feature pieces overlap by design when a concave footprint is
               // swept. Composite once per layer so the same ground pixel never
               // becomes darker just because two pieces overlap.
               "fill-opacity": 1,
-              "fill-layer-opacity": 0.34,
+              "fill-layer-opacity": 0.48,
               "fill-antialias": true
             }
           }, firstSymbolLayer);
@@ -1596,6 +1596,12 @@ export default function SolarisExperience() {
           <button type="button" onClick={() => { setTime("13:00"); setPlaying(false); }}>Mañana a las 13:00 ☼</button>
         </div>
       )}
+      {selectedPoint && selectedPointShade && solar.elevation > 0 && (
+        <div className={"verdict-banner " + (selectedPointShade.title.includes("Sol directo") ? "is-sun" : "is-shade")} role="status">
+          <strong>{selectedPointShade.title.includes("Sol directo") ? "☼ SOL" : selectedPointShade.title.includes("Sombra") ? "☁ SOMBRA" : selectedPointShade.title}</strong>
+          <span>a las {time} en el punto marcado</span>
+        </div>
+      )}
       <section className="workspace" aria-label="Explorador solar urbano">
         <aside className={mobilePanelOpen ? "control-panel mobile-panel-open" : "control-panel"}>
           <div className="mobile-sheet-toggle">
@@ -1640,7 +1646,7 @@ export default function SolarisExperience() {
                       <span className="search-suggestion-icon" aria-hidden="true">⌖</span>
                       <span className="search-suggestion-copy">
                         <strong>{item.mainText || item.display_name.split(",")[0]}</strong>
-                        <small>{item.secondaryText || item.display_name.split(",").slice(1, 3).join(", ") || "Ver ubicación en el mapa"}</small>
+                        <small>{(item.secondaryText || item.display_name.split(",").slice(1, 3).join(", ") || "Ver ubicación en el mapa") + " · a " + (() => { const km = Math.hypot((Number(item.lat) - selectedLocation.lat) * 111, (Number(item.lon) - selectedLocation.lng) * 88); return km < 1 ? Math.round(km * 1000) + " m" : km.toFixed(km < 10 ? 1 : 0) + " km"; })()}</small>
                       </span>
                     </button>
                   </li>
