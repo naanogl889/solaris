@@ -76,7 +76,7 @@ type GoogleMapsWindow = {
 };
 
 const GOOGLE_MAPS_DEMO_KEY =
-  process.env.NEXT_PUBLIC_GOOGLE_MAPS_DEMO_KEY?.trim() || "";
+  process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY?.trim() || process.env.NEXT_PUBLIC_GOOGLE_MAPS_DEMO_KEY?.trim() || "";
 let googleMapsDemoScriptPromise: Promise<void> | null = null;
 
 function loadGoogleMapsDemoScript(apiKey: string): Promise<void> {
