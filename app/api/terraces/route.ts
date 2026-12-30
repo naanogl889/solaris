@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_RADIUS_METERS = 2000;
-const MAX_TERRACE_RESULTS = 30;
+const MAX_TERRACE_RESULTS = 60;
 const MAX_BUILDINGS = 9000;
 const SHADOW_REACH_METERS = 400;
 const OVERPASS_ENDPOINTS = [
@@ -341,7 +341,7 @@ function makeTerraceCandidates(
   const buildings = toBuildingFeatures(elements);
   const venues = elements.filter((element) => {
     const tags = element.tags ?? {};
-    return ["bar", "pub", "cafe", "restaurant"].includes(tags.amenity ?? "");
+    return ["bar","pub","cafe","restaurant","fast_food","biergarten","ice_cream"].includes(tags.amenity ?? "");
   });
   const seatingAreas = elements.filter((element) => isOutdoorSeatingArea(element.tags ?? {}));
   const attachedAreas = new Map<string, OSMElement>();
