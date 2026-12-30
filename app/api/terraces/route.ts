@@ -84,6 +84,7 @@ type TerraceResult = Omit<TerraceCandidate, "tags" | "samples"> & {
   modelNote: string;
   reason: string | null;
   searchedAt: string;
+  sunUntil: string | null;
 };
 
 function isFiniteCoordinate(value: unknown): value is number {
@@ -710,6 +711,15 @@ export async function POST(request: NextRequest) {
           ? "Cobertura insuficiente en el punto o en la dirección del rayo solar."
           : null;
       const { tags: _tags, samples: _samples, ...publicCandidate } = candidate;
+      // Estimate when direct sun leaves: step 30 min with OSM buildings.
+      let sunUntil: string | null = null;
+      if (classified.exposure === "sun" || classified.exposure === "mixed") {
+        const probe = candidate.samples[0] ?? { longitude: candidate.longitude, latitude: candidate.latitude };
+        for (let step = 1; step <= 20; step += 1) {
+          const t = new Date(dateTime.getTime() + step * 30 * 60000);
+          if (fallbackOsmShadow(probe, t, buildings) === true) { sunUntil = t.toISOString(); break; }
+        }
+      }
       return {
         ...publicCandidate,
         exposure: classified.exposure,
@@ -726,7 +736,8 @@ export async function POST(request: NextRequest) {
             ? "Local sin terraza confirmada en OpenStreetMap; se analiza el exterior junto al local por si tiene mesas."
             : "OpenStreetMap indica mesas exteriores, pero no dibuja su ubicación exacta; se analiza un punto aproximado junto al local.",
         reason,
-        searchedAt: dateTime.toISOString()
+        searchedAt: dateTime.toISOString(),
+        sunUntil
       };
     });
 

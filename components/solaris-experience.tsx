@@ -1592,8 +1592,8 @@ export default function SolarisExperience() {
 
       {mounted && solar.elevation <= 0 && (
         <div className="night-banner" role="status">
-          <span>🌙 Ahora es de noche aquí. Mira cómo dará el sol mañana:</span>
-          <button type="button" onClick={() => { setTime("13:00"); setPlaying(false); }}>Mañana a las 13:00 ☼</button>
+          <span>🌙 Ahora es de noche aquí. Mira cómo dará el sol de día:</span>
+          <button type="button" onClick={() => { setTime("13:00"); setPlaying(false); }}>Ver hoy a las 13:00 ☼</button>
         </div>
       )}
       {selectedPoint && selectedPointShade && solar.elevation > 0 && (

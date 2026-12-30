@@ -12,6 +12,7 @@ export type TerraceResult = {
   latitude: number;
   distanceMeters: number;
   exposure: TerraceExposure;
+  sunUntil?: string | null;
   sunlitPercent: number | null;
   shadePercent: number | null;
   vegetationPotentialPercent: number | null;
@@ -239,7 +240,7 @@ export default function TerraceFinder({
           {(showAll ? visibleResults : visibleResults.slice(0, 5)).map((result) => (
             <article key={result.id} className={selectedResultId === result.id ? "terrace-result is-selected" : "terrace-result"}>
               <button type="button" className="terrace-result-main" onClick={() => onFocusResult(result)}>
-                <span className={"terrace-result-status is-" + result.exposure}>{exposureLabel(result.exposure)}</span>
+                <span className={"terrace-result-status is-" + result.exposure}>{exposureLabel(result.exposure)}{result.sunUntil ? " · sol hasta las " + new Date(result.sunUntil).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"}) : ""}</span>
                 <strong>{result.name}</strong>
                 <span className="terrace-result-meta">{result.category} · {formatDistance(result.distanceMeters)}</span>
                 {result.address && <span className="terrace-result-meta">{result.address}</span>}
