@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_RADIUS_METERS = 2000;
-const MAX_TERRACE_RESULTS = 10;
+const MAX_TERRACE_RESULTS = 30;
 const MAX_BUILDINGS = 9000;
 const SHADOW_REACH_METERS = 400;
 const OVERPASS_ENDPOINTS = [
@@ -676,7 +676,7 @@ export async function POST(request: NextRequest) {
   const centre = { longitude, latitude };
   const overpassRadius = Math.ceil(radiusMeters + SHADOW_REACH_METERS);
   const query = '[out:json][timeout:25];(' +
-    'nwr(around:' + Math.ceil(radiusMeters) + ',' + latitude + ',' + longitude + ')["amenity"~"^(bar|pub|cafe|restaurant)$"];' +
+    'nwr(around:' + Math.ceil(radiusMeters) + ',' + latitude + ',' + longitude + ')["amenity"~"^(bar|pub|cafe|restaurant|fast_food|biergarten|ice_cream)$"];' +
     'nwr(around:' + Math.ceil(radiusMeters) + ',' + latitude + ',' + longitude + ')["leisure"="outdoor_seating"];' +
     'way(around:' + overpassRadius + ',' + latitude + ',' + longitude + ')["building"];' +
     ');out center tags geom;';
