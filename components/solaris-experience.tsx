@@ -665,9 +665,7 @@ export default function SolarisExperience() {
             if (!id || !Number.isFinite(lng) || !Number.isFinite(lat)) return;
             setSelectedTerraceId(id);
             setTerracePopup({ name: String(properties.name ?? "Bar"), sunUntil: String(properties.sunUntil ?? ""), lng, lat });
-            setSelectedPoint({ lng, lat });
-            setSelectedLocation({ lng, lat });
-            setMobilePanelOpen(true);
+            setMobilePanelOpen(false);
           });
           map.on("mouseenter", "solaris-terraces-points", () => {
             map.getCanvas().style.cursor = "pointer";
@@ -1600,18 +1598,12 @@ export default function SolarisExperience() {
           <button type="button" onClick={() => { setTime("13:00"); setPlaying(false); }}>Ver hoy a las 13:00 ☼</button>
         </div>
       )}
-      {selectedPoint && selectedPointShade && solar.elevation > 0 && (
-        <div className={"verdict-banner " + (selectedPointShade.title.includes("Sol directo") ? "is-sun" : "is-shade")} role="status">
-          <strong>{selectedPointShade.title.includes("Sol directo") ? "☼ SOL" : selectedPointShade.title.includes("Sombra") ? "☁ SOMBRA" : selectedPointShade.title}</strong>
-          <span>a las {time} en el punto marcado</span>
-        </div>
-      )}
-      {terracePopup && (
+            {terracePopup && (
         <div className="terrace-popup" role="dialog" aria-label={terracePopup.name}>
           <button type="button" className="terrace-popup-close" aria-label="Cerrar" onClick={() => setTerracePopup(null)}>×</button>
           <strong>☀️ {terracePopup.name}</strong>
           <span>{terracePopup.sunUntil ? "Sol hasta las " + new Date(terracePopup.sunUntil).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"}) : "Consulta la exposición en la lista de terrazas"}</span>
-          <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(terracePopup.name) + "&query_place_id="} target="_blank" rel="noreferrer" onClick={(e)=>{e.currentTarget.href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(terracePopup.name+" "+terracePopup.lat+","+terracePopup.lng);}}>Abrir en Google Maps ↗</a>
+          <a href={"https://www.google.com/maps/search/?api=1&query=" + terracePopup.lat + "," + terracePopup.lng} target="_blank" rel="noreferrer">Abrir en Google Maps ↗</a>
         </div>
       )}
       <section className="workspace" aria-label="Explorador solar urbano">
