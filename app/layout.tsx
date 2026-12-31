@@ -9,9 +9,19 @@ export const metadata: Metadata = {
     template: "%s — SOLARIS"
   },
   description: siteDescription,
-  applicationName: "SOLARIS",
+  applicationName: "Solaris",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Solaris", statusBarStyle: "default" },
   category: "technology",
-  icons: { icon: "/solaris-mark.svg" },
+  icons: {
+    icon: [
+      { url: "/icon-192-v2", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512-v2", type: "image/png", sizes: "512x512" }
+    ],
+    apple: [
+      { url: "/apple-touch-icon-v2", type: "image/png", sizes: "180x180" }
+    ]
+  },
   openGraph: {
     type: "website",
     locale: "es_ES",

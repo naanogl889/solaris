@@ -1,0 +1,293 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+
+export type TerraceExposure = "sun" | "shade" | "mixed" | "unknown";
+
+export type TerraceResult = {
+  id: string;
+  name: string;
+  category: string;
+  longitude: number;
+  latitude: number;
+  distanceMeters: number;
+  exposure: TerraceExposure;
+  sunUntil?: string | null;
+  sunlitPercent: number | null;
+  shadePercent: number | null;
+  vegetationPotentialPercent: number | null;
+  lidarCoveragePercent: number;
+  evaluatedSamples: number;
+  totalSamples: number;
+  mappedOutdoorArea: boolean;
+  locationPrecision: "mapped" | "approximate";
+  modelSource: string;
+  modelNote: string;
+  reason: string | null;
+  searchedAt: string;
+  address: string | null;
+  website: string | null;
+  openingHours: string | null;
+  osmUrl: string;
+  outdoorSeating?: string;
+};
+
+type Props = {
+  center: { lng: number; lat: number };
+  selectedDateTime: Date;
+  onResultsChange: (results: TerraceResult[]) => void;
+  onFocusResult: (result: TerraceResult) => void;
+  selectedResultId: string | null;
+};
+
+type SearchMode = "now" | "viewer";
+type ExposureFilter = "sun" | "shade" | "any";
+
+function formatMoment(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "momento seleccionado";
+  return new Intl.DateTimeFormat("es-ES", {
+    timeZone: "Europe/Madrid",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  }).format(date);
+}
+
+function formatDistance(meters: number): string {
+  return meters < 1000
+    ? Math.round(meters) + " m"
+    : (meters / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " km";
+}
+
+function exposureLabel(exposure: TerraceExposure): string {
+  if (exposure === "sun") return "SOL DIRECTO";
+  if (exposure === "shade") return "SOMBRA";
+  if (exposure === "mixed") return "SOL Y SOMBRA";
+  return "SIN DATOS";
+}
+
+function terraceMatchesFilter(exposure: TerraceExposure, filter: ExposureFilter): boolean {
+  if (filter === "any") return true;
+  if (filter === "sun") return exposure === "sun" || exposure === "mixed";
+  return exposure === "shade" || exposure === "mixed";
+}
+
+export default function TerraceFinder({
+  center,
+  selectedDateTime,
+  onResultsChange,
+  onFocusResult,
+  selectedResultId
+}: Props) {
+  const [mode, setMode] = useState<SearchMode>("now");
+  const [filter, setFilter] = useState<ExposureFilter>("sun");
+  const [radiusMeters, setRadiusMeters] = useState(1000);
+  const [results, setResults] = useState<TerraceResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [searchedAt, setSearchedAt] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const lastViewerMoment = useRef(selectedDateTime.getTime());
+
+  useEffect(() => {
+    const nextMoment = selectedDateTime.getTime();
+    if (Number.isFinite(nextMoment) && nextMoment !== lastViewerMoment.current) {
+      lastViewerMoment.current = nextMoment;
+      setMode("viewer");
+    }
+  }, [selectedDateTime]);
+
+  const visibleResults = useMemo(() => {
+    const filtered = results.filter((result) => terraceMatchesFilter(result.exposure, filter));
+    // Best exposure first for the chosen filter, nearest first as tiebreak.
+    return [...filtered].sort((a, b) => {
+      const score = (r: TerraceResult) => filter === "shade"
+        ? (r.shadePercent ?? -1) : (r.sunlitPercent ?? -1);
+      return score(b) - score(a) || a.distanceMeters - b.distanceMeters;
+    });
+  }, [results, filter]);
+  const mixedCount = results.filter((result) => result.exposure === "mixed").length;
+  const unknownCount = results.filter((result) => result.exposure === "unknown").length;
+
+  const runSearch = async () => {
+    if (loading) return;
+    const instant = mode === "now" ? new Date() : selectedDateTime;
+    if (!Number.isFinite(instant.getTime())) {
+      setMessage("Selecciona una fecha y una hora válidas en el visor solar.");
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+    setResults([]);
+    setSearchedAt("");
+    onResultsChange([]);
+
+    try {
+      const response = await fetch("/api/terraces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          longitude: center.lng,
+          latitude: center.lat,
+          radiusMeters,
+          dateTime: instant.toISOString()
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const payload = await response.json() as {
+        results?: TerraceResult[];
+        searchedAt?: string;
+        message?: string;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || "No se ha podido buscar terrazas.");
+      const nextResults = Array.isArray(payload.results) ? payload.results : [];
+      setResults(nextResults);
+      onResultsChange(nextResults);
+      setSearchedAt(payload.searchedAt || instant.toISOString());
+      setMessage(payload.message || (nextResults.length
+        ? "Resultados calculados con el modelo solar del lugar."
+        : "No se han encontrado terrazas registradas en esta zona."));
+    } catch (error) {
+      const timedOut = error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      setMessage(timedOut
+        ? "La búsqueda ha tardado demasiado. Prueba con un radio menor o inténtalo de nuevo."
+        : error instanceof Error ? error.message : "La búsqueda de terrazas no está disponible.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const clearResults = () => {
+    setResults([]);
+    setSearchedAt("");
+    setMessage("");
+    onResultsChange([]);
+  };
+
+  return (
+    <section className="terrace-finder-card" aria-label="Buscar bares y terrazas con sol o sombra">
+      <div className="terrace-finder-heading">
+        <span className="section-index">03</span>
+        <div>
+          <strong>ENCUENTRA UNA TERRAZA</strong>
+          <small>¿Dónde da el sol a la hora que te interesa?</small>
+        </div>
+      </div>
+
+      <div className="terrace-filter-label">¿QUÉ BUSCAS?</div>
+      <div className="terrace-exposure-options" role="group" aria-label="Tipo de exposición solar">
+        <button type="button" className={filter === "sun" ? "is-active is-sun" : ""} onClick={() => setFilter("sun")} aria-pressed={filter === "sun"}>
+          <span aria-hidden="true">☼</span> Sol
+        </button>
+        <button type="button" className={filter === "shade" ? "is-active is-shade" : ""} onClick={() => setFilter("shade")} aria-pressed={filter === "shade"}>
+          <span aria-hidden="true">◒</span> Sombra
+        </button>
+        <button type="button" className={filter === "any" ? "is-active" : ""} onClick={() => setFilter("any")} aria-pressed={filter === "any"}>
+          Cualquiera
+        </button>
+      </div>
+
+      <div className="terrace-filter-row">
+        <div className="terrace-filter-group">
+          <label className="terrace-filter-label" htmlFor="terrace-radius">RADIO DE BÚSQUEDA</label>
+          <select id="terrace-radius" value={radiusMeters} onChange={(event) => setRadiusMeters(Number(event.target.value))}>
+            <option value={500}>500 m</option>
+            <option value={1000}>1 km</option>
+            <option value={1500}>1,5 km</option>
+            <option value={2000}>2 km</option>
+          </select>
+        </div>
+        <div className="terrace-filter-group">
+          <span className="terrace-filter-label">MOMENTO</span>
+          <div className="terrace-mode-options">
+            <button type="button" className={mode === "now" ? "is-active" : ""} onClick={() => setMode("now")} aria-pressed={mode === "now"}>Ahora</button>
+            <button type="button" className={mode === "viewer" ? "is-active" : ""} onClick={() => setMode("viewer")} aria-pressed={mode === "viewer"}>Día/hora</button>
+          </div>
+        </div>
+      </div>
+
+      <p className="terrace-moment-note">
+        {mode === "now"
+          ? "Se consulta el instante exacto en el que pulses buscar."
+          : "Para el " + formatMoment(selectedDateTime.toISOString())}
+      </p>
+      <button type="button" className="terrace-search-button" onClick={runSearch} disabled={loading}>
+        {loading ? <><span className="terrace-spinner" /> Calculando terrazas…</> : <><span aria-hidden="true">⌕</span> Buscar terrazas en esta zona</>}
+      </button>
+
+      {message && <p className={loading ? "terrace-search-message is-loading" : "terrace-search-message"} role="status">{message}</p>}
+
+      {searchedAt && (
+        <div className="terrace-results-header">
+          <div>
+            <strong>{visibleResults.length} {visibleResults.length === 1 ? "resultado" : "resultados"}</strong>
+            <small>{formatMoment(searchedAt)} · Europe/Madrid</small>
+          </div>
+          <button type="button" onClick={clearResults}>Borrar</button>
+        </div>
+      )}
+
+      {visibleResults.length > 0 && (
+        <div className="terrace-results-list">
+          {(showAll ? visibleResults : visibleResults.slice(0, 5)).map((result) => (
+            <article key={result.id} className={selectedResultId === result.id ? "terrace-result is-selected" : "terrace-result"}>
+              <button type="button" className="terrace-result-main" onClick={() => onFocusResult(result)}>
+                <span className={"terrace-result-status is-" + result.exposure}>{exposureLabel(result.exposure)}{result.sunUntil ? " · sol hasta las " + new Date(result.sunUntil).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"}) : ""}</span>
+                <strong>{result.name}</strong>
+                <span className="terrace-result-meta">{result.category} · {formatDistance(result.distanceMeters)}</span>
+                {result.address && <span className="terrace-result-meta">{result.address}</span>}
+                {result.openingHours && <span className="terrace-result-meta">Horario OSM: {result.openingHours} · no verificado en directo</span>}
+                <span className="terrace-result-sun">
+                  {result.sunlitPercent === null
+                    ? "Exposición no verificable"
+                    : Math.round(result.sunlitPercent) + "% de la terraza con sol directo estimado"}
+                </span>
+              </button>
+              <div className="terrace-result-foot">
+                <span>{result.mappedOutdoorArea ? "Terraza cartografiada" : result.outdoorSeating === "sin confirmar" ? "Terraza sin confirmar en OSM" : "Ubicación aproximada"}</span>
+                <span className="terrace-result-links">
+                  <a href={"https://www.google.com/maps/dir/?api=1&destination=" + result.latitude + "," + result.longitude} target="_blank" rel="noreferrer">Cómo llegar ↗</a>
+                  {result.website && <a href={result.website} target="_blank" rel="noreferrer">Web ↗</a>}
+                  <a href={result.osmUrl} target="_blank" rel="noreferrer">OSM</a>
+                </span>
+              </div>
+              {result.vegetationPotentialPercent !== null && result.vegetationPotentialPercent >= 20 && (
+                <p className="terrace-result-warning">Posible sombra de árboles en {Math.round(result.vegetationPotentialPercent)}% de las muestras con rayo vegetal completo.</p>
+              )}
+              {result.exposure === "unknown" && result.reason && <p className="terrace-result-warning">{result.reason}</p>}
+              <p className="terrace-result-source">{result.lidarCoveragePercent >= 50 ? "Cálculo con datos LiDAR de alta precisión" : "Estimación orientativa"}</p>
+            </article>
+          ))}
+          {visibleResults.length > 5 && (
+            <button type="button" className="terrace-show-more" onClick={() => setShowAll((value) => !value)}>
+              {showAll ? "Mostrar menos" : "Ver los " + visibleResults.length + " resultados"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {searchedAt && results.length > 0 && visibleResults.length === 0 && (
+        <p className="terrace-no-match">
+          No hay terrazas con {filter === "sun" ? "sol predominante" : "sombra predominante"} verificable en este momento.
+          {mixedCount ? " Hay " + mixedCount + " zona(s) mixtas." : ""}
+          {unknownCount ? " Otras " + unknownCount + " no tienen cobertura suficiente." : ""}
+          Cambia el filtro a «Cualquiera» para verlas.
+        </p>
+      )}
+
+      {results.length > 0 && (
+        <p className="terrace-data-note">
+          Datos de terrazas: OpenStreetMap. Las zonas dibujadas tienen mejor localización; cuando solo existe la etiqueta «mesas exteriores», el punto de análisis es aproximado. El modelo no representa sombrillas, toldos, mobiliario ni horarios estacionales.
+        </p>
+      )}
+    </section>
+  );
+}
