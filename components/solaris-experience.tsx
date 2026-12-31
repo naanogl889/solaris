@@ -303,6 +303,7 @@ export default function SolarisExperience() {
   const [mapCenter, setMapCenter] = useState(SEVILLE);
   const [terraceMapResults, setTerraceMapResults] = useState<TerraceResult[]>([]);
   const [selectedTerraceId, setSelectedTerraceId] = useState<string | null>(null);
+  const [terraceToast, setTerraceToast] = useState(false);
   const [terracePopup, setTerracePopup] = useState<{name:string;sunUntil:string;lng:number;lat:number}|null>(null);
   const [dataUpdated, setDataUpdated] = useState(false);
   const [shadowComponentCount, setShadowComponentCount] = useState(0);
@@ -1597,12 +1598,13 @@ export default function SolarisExperience() {
           <button type="button" onClick={() => { setTime("13:00"); setPlaying(false); }}>Ver hoy a las 13:00 ☼</button>
         </div>
       )}
-            {terracePopup && (
+            {terraceToast && <div className="terrace-toast" role="status">🟡 Los puntos amarillos son bares en los que da el sol. Toca uno para ver hasta qué hora.</div>}
+      {terracePopup && (
         <div className="terrace-popup" role="dialog" aria-label={terracePopup.name}>
           <button type="button" className="terrace-popup-close" aria-label="Cerrar" onClick={() => setTerracePopup(null)}>×</button>
           <strong>☀️ {terracePopup.name}</strong>
           <span>{terracePopup.sunUntil ? "Sol hasta las " + new Date(terracePopup.sunUntil).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"}) : "Consulta la exposición en la lista de terrazas"}</span>
-          <a href={"https://www.google.com/maps/search/?api=1&query=" + terracePopup.lat + "," + terracePopup.lng} target="_blank" rel="noreferrer">Abrir en Google Maps ↗</a>
+          <a href={"https://www.google.com/maps/search/" + encodeURIComponent(terracePopup.name) + "/@" + terracePopup.lat + "," + terracePopup.lng + ",18z"} target="_blank" rel="noreferrer">Abrir en Google Maps ↗</a>
         </div>
       )}
       <section className="workspace" aria-label="Explorador solar urbano">
@@ -1780,6 +1782,7 @@ export default function SolarisExperience() {
             onResultsChange={(results) => {
               setTerraceMapResults(results);
               setSelectedTerraceId(null);
+              if (results.length) { setMobilePanelOpen(false); setTerraceToast(true); setTimeout(() => setTerraceToast(false), 4000); }
             }}
             selectedResultId={selectedTerraceId}
             onFocusResult={(result) => {
