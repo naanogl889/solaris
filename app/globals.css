@@ -1795,3 +1795,8 @@ h1 em { color: #8b693f; }
 .verdict-banner.is-sun{background:#f5b301;color:#1a1a1a}
 .verdict-banner.is-shade{background:#1d3557;color:#fff}
 .verdict-banner strong{font-size:19px;letter-spacing:.04em}
+
+.terrace-popup{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 210px);z-index:60;background:#fffefa;color:#1d2b26;border-radius:16px;padding:14px 18px;box-shadow:0 12px 32px rgba(0,0,0,.28);display:flex;flex-direction:column;gap:4px;max-width:min(92vw,360px);text-align:center}
+.terrace-popup strong{font-size:17px}.terrace-popup span{font-size:15px;color:#b9492d;font-weight:700}
+.terrace-popup a{margin-top:6px;background:#23694f;color:#fff;border-radius:999px;padding:9px 14px;font-weight:800;text-decoration:none}
+.terrace-popup-close{position:absolute;top:2px;right:8px;background:none;border:0;font-size:20px;cursor:pointer;color:#737b70}
