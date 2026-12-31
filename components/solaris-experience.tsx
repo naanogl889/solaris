@@ -684,7 +684,6 @@ export default function SolarisExperience() {
               return;
             }
             setSelectedPoint({ lng: event.lngLat.lng, lat: event.lngLat.lat });
-            setMobilePanelOpen(true);
           });
 
           setMapMessage("Edificios 3D cargando desde teselas vectoriales…");
