@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
-
 :root {
   --ink: #1d2925;
   --muted: #59665d;
@@ -1296,4 +1294,168 @@ h1 em { color: #8b693f; }
 }
 @media (prefers-reduced-motion: reduce) {
   .switch-track, .switch-thumb, .map-layer-switch { transition: none; }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Optimización móvil (auditoría 2027-01-01): mapa protagonista,
+   capas plegables, objetivos táctiles ≥44px, sin solapes con la
+   línea temporal y landscape usable.
+   ───────────────────────────────────────────────────────────── */
+.map-layers-toggle { display: none; }
+/* Slider con zona de agarre amplia para el pulgar (la pista sigue fina). */
+.map-timeline-slider { height: 30px; margin: 2px 0 0; background-size: 100% 10px; background-position: center; background-repeat: no-repeat; touch-action: pan-y; }
+.map-timeline-slider::-webkit-slider-thumb { width: 26px; height: 26px; }
+.map-timeline-slider::-moz-range-thumb { width: 24px; height: 24px; }
+.map-timeline-play { width: 44px; height: 44px; font-size: 15px; }
+.map-layer-switch { min-height: 40px; }
+.time-slider { touch-action: pan-y; }
+
+@media (max-width: 760px) {
+  .solaris-shell {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+  .topbar { height: 52px; }
+  /* Intro compacta: el mapa es el protagonista en móvil. */
+  .intro-row { padding: 12px 2px 10px; }
+  .eyebrow { display: none; }
+  h1 { font-size: 24px; }
+  .intro-copy { display: none; }
+  .map-panel { height: calc(100dvh - 238px); min-height: 440px; max-height: none; }
+  /* Etiqueta compacta; la fecha/hora ya están en la línea temporal y la hoja. */
+  .map-top-label { width: auto; max-width: 54%; padding: 8px 10px; gap: 4px; }
+  .map-light-reading, .map-light-meter, .map-date-chip { display: none; }
+  /* Capas plegadas tras un botón: antes tapaban media pantalla. */
+  .map-layers-toggle {
+    position: absolute; z-index: 7; top: 10px; right: 10px;
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 44px; padding: 0 15px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .map-layer-toolbar.glass-panel {
+    top: 62px; bottom: auto; right: 10px; width: 202px; padding: 6px 12px;
+    opacity: 0; visibility: hidden; transform: translateY(-6px);
+    transition: opacity .2s ease, transform .2s ease, visibility .2s;
+  }
+  .map-layer-toolbar.glass-panel.is-open { opacity: 1; visibility: visible; transform: none; }
+  .map-layer-switch { min-height: 44px; font-size: 13.5px; }
+  /* Zoom con pinza; solo brújula, 44px, sin tapar la etiqueta. */
+  .maplibregl-ctrl-top-right { top: 62px !important; left: 10px !important; right: auto !important; }
+  .maplibregl-ctrl-group button { width: 44px !important; height: 44px !important; }
+  .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out { display: none !important; }
+  /* Estado y atribución encima de la línea temporal, legibles. */
+  .map-timeline { bottom: 10px; width: calc(100% - 16px); padding: 8px 14px 6px; }
+  .map-timeline-head strong { font-size: 26px; }
+  .map-bottom-left { bottom: 122px; left: 10px; max-width: 58%; font-size: 6.5px; padding: 7px 9px; }
+  .map-credit { bottom: 122px; right: 10px; max-width: 40%; font-size: 7.5px; line-height: 1.45; }
+  .map-draw-toolbar { bottom: 122px; }
+  .map-draw-toolbar button { min-height: 44px; }
+  /* Inputs ≥16px: iOS no hace zoom al enfocar. */
+  .search-form input, .date-field input { font-size: 16px; }
+  .search-form { height: 52px; }
+  .search-form button { width: 42px; height: 42px; }
+  .date-field { height: 50px; }
+  .location-current button, .text-button { min-height: 44px; padding: 0 8px; font-size: 12px; }
+  .point-clear { width: 36px; height: 36px; font-size: 18px; }
+  .area-circle-button { min-height: 48px; font-size: 12px; }
+  .area-clear-button { min-height: 44px; }
+  .status-retry { min-height: 40px; }
+  .time-slider { height: 28px; margin: 4px 0 6px; background-size: 100% 5px; background-position: center; background-repeat: no-repeat; }
+  .time-slider::-webkit-slider-thumb { width: 24px; height: 24px; }
+  .brand { min-height: 44px; }
+}
+
+/* Landscape en móvil: antes caía en el layout de escritorio y el mapa
+   quedaba bajo el pliegue. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .solaris-shell { padding: 0 max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); }
+  .topbar { height: 46px; }
+  .intro-row { display: none; }
+  .workspace {
+    display: grid; grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
+    gap: 10px; height: calc(100dvh - 58px); min-height: 0;
+  }
+  .control-panel {
+    position: static; transform: none; max-height: none; height: 100%;
+    overflow-y: auto; padding: 14px 14px 12px; border-radius: 14px;
+  }
+  .mobile-sheet-toggle { display: none; }
+  .control-panel-content { max-height: none; opacity: 1; visibility: visible; overflow: visible; padding: 0; }
+  .map-panel { height: 100%; min-height: 0; max-height: none; }
+  .map-solar-panel { display: none; }
+  .map-top-label { top: 8px; left: 8px; min-width: 0; max-width: 46%; padding: 7px 9px; }
+  .map-light-reading, .map-light-meter, .map-date-chip { display: none; }
+  .map-layers-toggle {
+    position: absolute; z-index: 7; top: 8px; right: 8px;
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 40px; padding: 0 14px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .map-layer-toolbar.glass-panel {
+    top: 56px; bottom: auto; right: 8px; width: 196px; padding: 4px 12px;
+    max-height: calc(100% - 150px); overflow-y: auto;
+    opacity: 0; visibility: hidden; transform: translateY(-6px);
+    transition: opacity .2s ease, transform .2s ease, visibility .2s;
+  }
+  .map-layer-toolbar.glass-panel.is-open { opacity: 1; visibility: visible; transform: none; }
+  .map-layer-switch { min-height: 40px; }
+  .maplibregl-ctrl-top-right { top: 56px !important; left: 8px !important; right: auto !important; }
+  .maplibregl-ctrl-group button { width: 40px !important; height: 40px !important; }
+  .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out { display: none !important; }
+  .map-timeline { bottom: 8px; padding: 6px 14px 4px; }
+  .map-timeline-head strong { font-size: 22px; }
+  .map-timeline-head small { display: none; }
+  .map-bottom-left { display: none; }
+  .map-credit { bottom: 104px; right: 8px; font-size: 7.5px; }
+  .map-draw-toolbar { bottom: 104px; }
+  .page-footer { display: none; }
+  .search-form input, .date-field input { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-layer-toolbar.glass-panel { transition: none; }
+}
+@media (max-width: 760px) {
+  .maplibregl-ctrl-top-right { top: 94px !important; }
+  .map-bottom-left { max-width: 50%; }
+  .map-credit { max-width: 47%; font-size: 7px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .maplibregl-ctrl-top-right { top: 88px !important; }
+}
+.map-timeline-slider { height: 34px; }
+@media (max-width: 760px) {
+  .map-bottom-left { max-width: 44%; bottom: 128px; }
+  .map-credit { max-width: 44%; bottom: 128px; }
+  .map-draw-toolbar { bottom: 128px; }
+  .point-clear { width: 44px; height: 44px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .map-layer-toolbar.glass-panel { max-height: calc(100% - 176px); }
+  .map-credit { bottom: 122px; }
+  .map-draw-toolbar { bottom: 122px; }
+  .brand { min-height: 40px; }
+  .search-form button { width: 40px; height: 40px; }
+  .location-current button, .text-button { min-height: 40px; padding: 0 8px; }
+}
+
+/* Botón «mi ubicación»: recentra en la posición del teléfono. */
+.map-locate-button {
+  position: absolute; z-index: 7; top: 372px; right: 14px;
+  width: 44px; height: 44px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 21px; line-height: 1; cursor: pointer; padding: 0;
+}
+.map-locate-button.is-locating { opacity: .65; }
+.map-locate-button.is-locating span { animation: solaris-locate-pulse 1s ease-in-out infinite; }
+@keyframes solaris-locate-pulse { 50% { transform: scale(1.25); opacity: .5; } }
+@media (max-width: 760px) {
+  /* Bajo la brújula, sin tapar Capas ni la línea temporal. */
+  .map-locate-button { top: 148px; left: 10px; right: auto; width: 44px; height: 44px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .map-locate-button { top: 140px; left: 8px; right: auto; width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-locate-button.is-locating span { animation: none; }
 }

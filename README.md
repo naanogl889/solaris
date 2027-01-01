@@ -4,6 +4,14 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 ## Estado actual
 
+**Fase 0.4.1 — Optimización móvil auditada en emulación táctil (iPhone, Android y landscape).**
+
+- Al abrir, Solaris pide la ubicación del teléfono/navegador y centra el mapa ahí con marcador de posición, como hacía antes; botón «mi ubicación» (◎) para recentrar. Si se deniega el permiso o falla, el mapa se queda en Sevilla sin mensajes molestos (solo se avisa si se pulsa el botón). La posición solo se usa en el cliente y no se envía ni se guarda en ningún servidor. Fuera de España el sol y las sombras OSM funcionan con esas coordenadas; relieve y LiDAR del IGN solo cubren España.
+
+- Mapa protagonista en móvil (intro compacta), panel de capas plegable tras el botón «Capas», objetivos táctiles de 44 px, inputs de 16 px sin zoom de iOS, `viewport-fit=cover` con safe-areas y landscape usable con panel lateral.
+- El círculo de zona se dibuja con arrastre táctil propio (Terra Draw solo escucha ratón); al tocar un punto o terminar el círculo, la hoja inferior se abre mostrando el resultado y admite gesto de arrastre.
+- Rendimiento: paleta día/noche solo al cambiar de banda de elevación, sombras recalculadas una vez por frame, rejilla de calor con debounce y sin depender de la hora exacta, deck.gl/H3/Supercluster en carga diferida, Turf modular y pixelRatio limitado en móvil.
+
 **Fase 0.4 — Ciclo día/atardecer/noche estilo vídeo, capas de calor y dibujo con círculo.**
 
 - Cielo y paleta del mapa según elevación solar: día claro, atardecer cálido, noche oscura con calles principales y puntos de luz cálidos.

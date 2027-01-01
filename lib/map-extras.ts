@@ -1,4 +1,6 @@
-import * as turf from "@turf/turf";
+import centroid from "@turf/centroid";
+import distance from "@turf/distance";
+import { point, polygon } from "@turf/helpers";
 import Supercluster from "supercluster";
 import { cellToBoundary, latLngToCell } from "h3-js";
 import {
@@ -10,17 +12,9 @@ import {
 
 export type SunGridPoint = { lng: number; lat: number; sunHours: number; sunNow: boolean };
 
-/** Turf: superficie real (m²) y centroide de la zona dibujada. */
-export function drawnAreaStats(vertices: number[][]): { areaM2: number; centroid: [number, number] } | null {
-  if (vertices.length < 3) return null;
-  const polygon = turf.polygon([[...vertices, vertices[0]]]);
-  const centre = turf.centroid(polygon).geometry.coordinates;
-  return { areaM2: turf.area(polygon), centroid: [centre[0], centre[1]] };
-}
-
 /** Turf: distancia en metros entre dos puntos [lng, lat]. */
 export function distanceMeters(a: number[], b: number[]): number {
-  return turf.distance(turf.point(a), turf.point(b), { units: "meters" });
+  return distance(point(a), point(b), { units: "meters" });
 }
 
 /**
@@ -96,7 +90,7 @@ export function clusterBuildings(
     buildings.flatMap((building) => {
       const ring = building.geometry.coordinates[0];
       if (!Array.isArray(ring) || ring.length < 4) return [];
-      const centre = turf.centroid(turf.polygon([ring])).geometry.coordinates;
+      const centre = centroid(polygon([ring])).geometry.coordinates;
       return [{
         type: "Feature" as const,
         properties: { name: building.properties.name },
