@@ -4,6 +4,13 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 ## Estado actual
 
+**Fase 0.4 — Ciclo día/atardecer/noche estilo vídeo, capas de calor y dibujo con círculo.**
+
+- Cielo y paleta del mapa según elevación solar: día claro, atardecer cálido, noche oscura con calles principales y puntos de luz cálidos.
+- Línea temporal inferior de cristal con degradado amanecer→noche, hora grande, etiqueta (mañana/tarde/atardecer/noche) y cuenta atrás a la puesta de sol; panel de capas con interruptores.
+- Columnas de calor deck.gl con horas de sol estimadas por rejilla, hexágonos H3 (h3-js) agregando esa rejilla y puntos agrupados con Supercluster, todos conmutables.
+- Dibujo de zona con círculo mediante Terra Draw, además del polígono por puntos; superficie y centroide de la zona con Turf.
+
 **Fase 0.3 — Visor solar interactivo con sombras auditadas y análisis de zona orientativo.**
 
 - Interfaz web en español, adaptable a escritorio y móvil.
@@ -77,6 +84,9 @@ npm run build
 - OpenStreetMap / Overpass para huellas y atributos de edificios.
 - Nominatim para geocodificación.
 - CSS propio para el sistema visual.
+- Terra Draw (+ adaptador MapLibre) para dibujar la zona con círculo; Turf para geometría (área, centroide, distancias).
+- deck.gl (@deck.gl/maplibre + layers) para columnas de calor de horas de sol; h3-js para hexágonos; Supercluster para agrupar puntos.
+- No incorporados: react-map-gl (ya se usa MapLibre directo) y ngraph.path (Solaris no calcula rutas). PMTiles y Overture Maps quedan para la fase LiDAR: PMTiles servirá las teselas propias de sombras/terreno sin servidor cuando se procese el PNOA, y Overture puede mejorar alturas donde OSM no tiene etiqueta, revisando antes la licencia y atribución de cada conjunto de datos.
 
 Las consultas a Overpass y Nominatim se realizan a través de rutas del servidor Next.js en `/api/buildings` y `/api/geocode`. Las consultas de edificios validan el tamaño del área y utilizan caché.
 
