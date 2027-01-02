@@ -17,13 +17,13 @@
  * día/noche en shader de postproceso, bucle de render que se duerme en
  * reposo, sombras baratas en móvil y alejamiento hasta ver el globo.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type * as CesiumType from "cesium";
 import { CESIUM_BASE_URL } from "@/lib/cesium-config";
 import { attachCesiumGestures } from "@/lib/cesium-gestures";
 import { terraceDisplayName, type TerraceResult } from "@/components/terrace-finder";
 
-export type CesiumFocus = { lng: number; lat: number; height?: number; key: number };
+export type CesiumFocus = { lng: number; lat: number; height?: number | "keep"; key: number };
 
 type Lighting = { darkness: number; warmth: number; sunlight: number };
 
@@ -144,13 +144,14 @@ export default function CesiumView(props: Props) {
   propsRef.current = props;
   const lightingStageRef = useRef<CesiumType.PostProcessStage | null>(null);
   const panCleanupRef = useRef<(() => void) | null>(null);
+  const gestureHandleRef = useRef<{ resetNorth: () => void; zoomBy: (factor: number) => void } | null>(null);
+  const [headingDeg, setHeadingDeg] = useState(0);
   const lastFocusKeyRef = useRef(-1);
   const markActiveRef = useRef<((ms?: number) => void) | null>(null);
 
   // Arranque único del visor.
   useEffect(() => {
     let disposed = false;
-    let handler: CesiumType.ScreenSpaceEventHandler | null = null;
 
     async function start() {
       try {
@@ -209,6 +210,8 @@ export default function CesiumView(props: Props) {
           )
         });
         viewerRef.current = viewer;
+        viewer.scene.canvas.tabIndex = 0;
+        viewer.scene.canvas.setAttribute("aria-label", "Mapa fotorrealista. Flechas para mover, + y − para zoom, 0 para volver al norte.");
 
         // Calidad CONSTANTE (Fase 0.4.7): la "dinámica" anterior cambiaba
         // resolutionScale y el detalle de teselas al empezar y acabar cada
@@ -252,21 +255,13 @@ export default function CesiumView(props: Props) {
         controller.maximumMovementRatio = 0.25;
         controller.zoomFactor = 6;
         controller.maximumTiltAngle = Cesium.Math.toRadians(82);
-        controller.rotateEventTypes = [
-          { eventType: Cesium.CameraEventType.LEFT_DRAG, modifier: Cesium.KeyboardEventModifier.CTRL },
-          { eventType: Cesium.CameraEventType.RIGHT_DRAG, modifier: Cesium.KeyboardEventModifier.CTRL }
-        ];
-        controller.tiltEventTypes = [
-          Cesium.CameraEventType.MIDDLE_DRAG,
-          { eventType: Cesium.CameraEventType.LEFT_DRAG, modifier: Cesium.KeyboardEventModifier.CTRL }
-        ];
-        controller.zoomEventTypes = [
-          Cesium.CameraEventType.WHEEL,
-          Cesium.CameraEventType.RIGHT_DRAG
-        ];
-        controller.lookEventTypes = [
-          { eventType: Cesium.CameraEventType.LEFT_DRAG, modifier: Cesium.KeyboardEventModifier.SHIFT }
-        ];
+        // Todo el gesto lo lleva lib/cesium-gestures (táctil, rueda al
+        // cursor, botón derecho girar/inclinar, teclado): los controles
+        // nativos peleaban con él (rueda a saltos, vuelo sin interrumpir).
+        controller.rotateEventTypes = [];
+        controller.tiltEventTypes = [];
+        controller.zoomEventTypes = [];
+        controller.lookEventTypes = [];
 
         const focus = propsRef.current.focus;
         lastFocusKeyRef.current = focus.key;
@@ -313,8 +308,14 @@ export default function CesiumView(props: Props) {
           markActive(1200);
         };
         let lastCameraCheck = 0;
+        let lastHeadingShown = 0;
         viewer.camera.changed.addEventListener(() => {
           markActive(900);
+          const heading = Cesium.Math.toDegrees(viewer.camera.heading);
+          if (Math.abs(heading - lastHeadingShown) > 0.5) {
+            lastHeadingShown = heading;
+            setHeadingDeg(heading);
+          }
           const now = performance.now();
           if (now - lastCameraCheck > 150) {
             lastCameraCheck = now;
@@ -331,42 +332,40 @@ export default function CesiumView(props: Props) {
           });
         });
 
-        handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
-        handler.setInputAction((movement: CesiumType.ScreenSpaceEventHandler.PositionedEvent) => {
-          const picked = viewer.scene.pick(movement.position);
-          const entityId = (picked as { id?: { id?: string } } | undefined)?.id?.id;
-          if (entityId === "search-pin") { propsRef.current.onSearchPinTap(); return; }
-          if (entityId?.startsWith("terrace:")) {
-            const result = propsRef.current.terraces.find((item) => item.id === entityId.slice(8));
-            if (result) { propsRef.current.onTerraceTap(result); return; }
-          }
-          const position = viewer.scene.pickPosition(movement.position);
-          if (position) {
-            const carto = Cesium.Cartographic.fromCartesian(position);
-            propsRef.current.onSelectPoint({
-              lng: Cesium.Math.toDegrees(carto.longitude),
-              lat: Cesium.Math.toDegrees(carto.latitude)
-            });
-          }
-        }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-
-        // Gestos tipo Google Maps (lib/cesium-gestures): paneo 1:1 por
-        // plano matemático sin pick de GPU, pinza 1:1 desde la foto
-        // inicial, inercia por velocidad real. El bloque anterior hacía
-        // pickPosition por pointermove y el mapa iba a tirones.
+        // Toque limpio desde lib/cesium-gestures (diferido: el doble
+        // toque ya no selecciona punto). Tolerancia de pick amplia
+        // para marcadores pequeños, como Google Maps.
         const detachGestures = attachCesiumGestures(Cesium, viewer, {
           onInteractionChange: (active) => {
             interacting = active;
             markActive(active ? 1500 : 900);
+          },
+          onTap: (clientX, clientY) => {
+            const rect = viewer.scene.canvas.getBoundingClientRect();
+            const position = new Cesium.Cartesian2(clientX - rect.left, clientY - rect.top);
+            const picked = viewer.scene.pick(position, 28, 28);
+            const entityId = (picked as { id?: { id?: string } } | undefined)?.id?.id;
+            if (entityId === "search-pin") { propsRef.current.onSearchPinTap(); return; }
+            if (entityId?.startsWith("terrace:")) {
+              const result = propsRef.current.terraces.find((item) => item.id === entityId.slice(8));
+              if (result) { propsRef.current.onTerraceTap(result); return; }
+            }
+            if (entityId === "user-location" || entityId === "user-location-halo") return;
+            const point = viewer.scene.pickPosition(position);
+            if (point) {
+              const carto = Cesium.Cartographic.fromCartesian(point);
+              propsRef.current.onSelectPoint({
+                lng: Cesium.Math.toDegrees(carto.longitude),
+                lat: Cesium.Math.toDegrees(carto.latitude)
+              });
+            }
           }
         });
-        const onWheel = () => markActive(900);
-        viewer.scene.canvas.addEventListener("wheel", onWheel, { passive: true });
+        gestureHandleRef.current = detachGestures;
         panCleanupRef.current = () => {
-          detachGestures();
+          detachGestures.detach();
           cancelAnimationFrame(frame);
           resizeObserver.disconnect();
-          viewer.scene.canvas.removeEventListener("wheel", onWheel);
         };
 
         // Malla fotorrealista de Google vía Cesium ion.
@@ -411,7 +410,6 @@ export default function CesiumView(props: Props) {
     return () => {
       disposed = true;
       panCleanupRef.current?.();
-      handler?.destroy();
       viewerRef.current?.destroy();
       viewerRef.current = null;
     };
@@ -446,11 +444,21 @@ export default function CesiumView(props: Props) {
     markActiveRef.current?.(2400);
     // Búsqueda: altura mínima práctica (150 m) con el pin en cuadro;
     // ubicación/terraza: vista de barrio (520 m).
-    const height = props.focus.height ?? 520;
+    // "keep" (ubicación/terraza): conserva zoom y orientación actuales
+    // acotados, como Google Maps; búsqueda va a máximo zoom y norte.
+    const currentHeight = Cesium.Cartographic.fromCartesian(viewer.camera.positionWC).height;
+    const keep = props.focus.height === "keep";
+    const height: number = keep
+      ? Math.max(280, Math.min(900, currentHeight))
+      : typeof props.focus.height === "number" ? props.focus.height : 520;
     const latOffset = height < 300 ? 0.0012 : 0.0035;
     viewer.camera.flyTo({
       destination: Cesium.Cartesian3.fromDegrees(props.focus.lng, props.focus.lat - latOffset, height),
-      orientation: { heading: 0, pitch: Cesium.Math.toRadians(height < 300 ? -52 : -48), roll: 0 },
+      orientation: {
+        heading: keep ? viewer.camera.heading : 0,
+        pitch: keep ? viewer.camera.pitch : Cesium.Math.toRadians(height < 300 ? -52 : -48),
+        roll: 0
+      },
       duration: 1.4
     });
   }, [props.focus]);
@@ -534,6 +542,20 @@ export default function CesiumView(props: Props) {
   return (
     <div className="cesium-view" role="application" aria-label="Mapa fotorrealista 3D de Google vía Cesium">
       <div ref={containerRef} className="cesium-canvas" />
+      {Math.abs(((headingDeg + 180) % 360) - 180) > 2 && (
+        <button type="button" className="cesium-compass glass-panel" aria-label="Volver al norte"
+          title="Volver al norte" onClick={() => gestureHandleRef.current?.resetNorth()}>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
+            style={{ transform: `rotate(${-headingDeg}deg)` }}>
+            <path d="M12 2 L15 12 L12 10 L9 12 Z" fill="#ea4335" />
+            <path d="M12 22 L9 12 L12 14 L15 12 Z" fill="#9aa0a6" />
+          </svg>
+        </button>
+      )}
+      <div className="cesium-zoom-buttons glass-panel" aria-label="Zoom">
+        <button type="button" aria-label="Acercar" onClick={() => gestureHandleRef.current?.zoomBy(0.5)}>+</button>
+        <button type="button" aria-label="Alejar" onClick={() => gestureHandleRef.current?.zoomBy(2)}>−</button>
+      </div>
       <div ref={creditRef} className="cesium-credit" />
     </div>
   );

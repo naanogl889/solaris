@@ -2002,3 +2002,11 @@ h1 em { color: #8b693f; }
   .mobile-panel-open .terrace-search-button { min-height: 50px; font-size: 14px; }
   .mobile-panel-open .terrace-search-message { margin-top: 6px; font-size: 11px; }
 }
+
+/* Brújula Cesium (solo cuando el mapa está girado, como Google Maps)
+   y botones de zoom de escritorio. */
+.cesium-compass { position: absolute; z-index: 7; top: 96px; left: 10px; width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.cesium-zoom-buttons { position: absolute; z-index: 7; right: 14px; bottom: 110px; display: none; flex-direction: column; border-radius: 12px; overflow: hidden; }
+.cesium-zoom-buttons button { width: 40px; height: 40px; border: 0; background: transparent; color: inherit; font-size: 20px; cursor: pointer; }
+.cesium-zoom-buttons button + button { border-top: 1px solid rgba(127,127,127,.35); }
+@media (hover: hover) and (min-width: 761px) { .cesium-zoom-buttons { display: flex; } .cesium-compass { top: 124px; right: 14px; left: auto; } }

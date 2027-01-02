@@ -320,7 +320,7 @@ export default function SolarisExperience() {
   const [photoreal, setPhotoreal] = useState(() => hasCesiumToken());
   const [photorealNotice, setPhotorealNotice] = useState("");
   const [cesiumFocus, setCesiumFocus] = useState<CesiumFocus>({ ...SEVILLE, key: 0 });
-  const focusCesium = (lng: number, lat: number, height?: number) =>
+  const focusCesium = (lng: number, lat: number, height?: number | "keep") =>
     setCesiumFocus((current) => ({ lng, lat, height, key: current.key + 1 }));
   const togglePhotoreal = () => {
     if (!photoreal && !hasCesiumToken()) {
@@ -600,10 +600,25 @@ export default function SolarisExperience() {
 
           map.getCanvas().style.cursor = "crosshair";
           setMapReady((v) => v + 1);
+          let tapTimer = 0;
+          map.on("dblclick", () => { if (tapTimer) window.clearTimeout(tapTimer); tapTimer = 0; });
+          map.on("dragstart", () => { if (tapTimer) window.clearTimeout(tapTimer); tapTimer = 0; });
           map.on("click", (event) => {
             // Tocar un marcador de terraza abre su popup, no el comprobador.
             const terraceHit = map.queryRenderedFeatures(event.point, { layers: ["solaris-terraces-points"] });
             if (terraceHit.length) return;
+            // Diferido: el doble toque/clic acerca sin seleccionar punto.
+            if (tapTimer) window.clearTimeout(tapTimer);
+            const { lng, lat } = event.lngLat;
+            tapTimer = window.setTimeout(() => {
+              tapTimer = 0;
+              setSelectedPoint({ lng, lat });
+              setMobilePanelOpen(true);
+            }, 240);
+          });
+          // Pulsación larga: soltar pin/comprobar punto, como Google Maps.
+          map.on("contextmenu", (event) => {
+            event.preventDefault();
             setSelectedPoint({ lng: event.lngLat.lng, lat: event.lngLat.lat });
             setMobilePanelOpen(true);
           });
@@ -1081,7 +1096,7 @@ export default function SolarisExperience() {
         const inSpain = lng >= -18.5 && lng <= 4.5 && lat >= 27.5 && lat <= 44.5;
         setPlaceName(inSpain ? "Tu ubicación" : "Tu ubicación");
         setSelectedLocation({ lat, lng });
-        focusCesium(lng, lat);
+        focusCesium(lng, lat, "keep");
         setSelectedPoint(null);
         clearTerraces();
         setMobilePanelOpen(false);
@@ -1119,7 +1134,8 @@ export default function SolarisExperience() {
       }]
     } as never);
     if (locateRequest > 0) {
-      map.flyTo({ center: [userLocation.lng, userLocation.lat], zoom: 17, pitch: 48, bearing: 0, duration: 1200 });
+      // Como Google Maps: recentra sin resetear zoom ni orientación.
+      map.flyTo({ center: [userLocation.lng, userLocation.lat], zoom: Math.max(15.5, Math.min(18, map.getZoom())), pitch: map.getPitch(), bearing: map.getBearing(), duration: 1200 });
     }
   }, [userLocation, locateRequest, mapReady]);
 
@@ -1421,11 +1437,12 @@ export default function SolarisExperience() {
               setTerracePopup({ id: result.id, name: terraceDisplayName(result), sunUntil: result.sunUntil ?? "", lng: result.longitude, lat: result.latitude });
               mapRef.current?.flyTo({
                 center: [result.longitude, result.latitude],
-                zoom: 18,
-                pitch: 48,
+                zoom: Math.max(17, Math.min(18.5, mapRef.current.getZoom())),
+                pitch: mapRef.current.getPitch(),
+                bearing: mapRef.current.getBearing(),
                 duration: 900
               });
-              focusCesium(result.longitude, result.latitude);
+              focusCesium(result.longitude, result.latitude, "keep");
               setMobilePanelOpen(false);
             }}
           />
