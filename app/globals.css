@@ -1923,3 +1923,15 @@ h1 em { color: #8b693f; }
   background: rgba(255,255,255,.18);
 }
 .map-timeline-play svg { position: relative; z-index: 1; width: 11px; height: 11px; }
+
+/* Autocompletado predictivo de lugares (Google Places u OSM) */
+.place-suggestions { list-style: none; margin: 8px 0 0; padding: 6px; border: 1px solid #dfe5dc; border-radius: 12px; background: #fff; box-shadow: 0 14px 34px rgba(30,48,39,.14); max-height: 320px; overflow-y: auto; }
+.place-suggestions li button { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 8px 9px; border: 0; border-radius: 9px; background: transparent; text-align: left; cursor: pointer; }
+.place-suggestions li button:hover, .place-suggestions li button.is-active { background: #f2f5ef; }
+.suggestion-pin { color: #b4864a; flex: 0 0 auto; display: inline-flex; }
+.suggestion-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.suggestion-text strong { color: #22362b; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestion-text small { color: #758278; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestion-distance { color: #86623a; font-size: 11px; font-weight: 600; flex: 0 0 auto; }
+.suggestions-attribution { padding: 6px 9px 2px; color: #98a29a; font-size: 9px; letter-spacing: .04em; }
+.search-status { margin: 8px 2px 0; color: #7a5a33; font-size: 11px; line-height: 1.45; }

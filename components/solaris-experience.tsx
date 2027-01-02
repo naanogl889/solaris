@@ -28,6 +28,8 @@ import {
   type FeatureCollection
 } from "@/lib/solar";
 import TerraceFinder, { type TerraceResult } from "@/components/terrace-finder";
+import { GOOGLE_MAPS_KEY, fetchGoogleSuggestions, resolveGoogleSuggestion } from "@/lib/google-places";
+import { distanceMeters, formatDistance, type PlaceSuggestion } from "@/lib/place-search";
 
 const SEVILLE = { lng: -5.9915, lat: 37.3886 };
 const EMPTY_GEOJSON: FeatureCollection = EMPTY_FEATURES;
@@ -261,6 +263,11 @@ export default function SolarisExperience() {
   const [playing, setPlaying] = useState(false);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const [searchStatus, setSearchStatus] = useState("");
+  const searchRequestRef = useRef(0);
   const [buildings, setBuildings] = useState<BuildingFeature[]>([]);
   const [loadingBuildings, setLoadingBuildings] = useState(false);
   const [canRetryBuildings, setCanRetryBuildings] = useState(false);
@@ -372,7 +379,7 @@ export default function SolarisExperience() {
           pitch: 45,
           bearing: 0,
           maxPitch: 60,
-          minZoom: 13.5,
+          minZoom: 10.5,
           // En móvil, limitar el pixelRatio evita renderizar a 3x sin ganancia visible.
           pixelRatio: Math.min(window.devicePixelRatio || 1, window.innerWidth <= 760 ? 2 : 2.5),
           // La atribución propia (.map-credit) ya cubre las fuentes; la de
@@ -866,48 +873,109 @@ export default function SolarisExperience() {
     setTerraceToast(false);
   };
 
+  const goToPlace = (lat: number, lng: number, name: string) => {
+    if (!mapRef.current) { setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos."); return; }
+    mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
+    setPlaceName(name);
+    setSelectedLocation({ lat, lng });
+    setSelectedPoint({ lng, lat });
+    clearTerraces();
+    setSearch("");
+    setSuggestions([]);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+    setSearchStatus("");
+    setMobilePanelOpen(false);
+  };
+
+  const chooseSuggestion = async (suggestion: PlaceSuggestion) => {
+    const center = mapRef.current?.getCenter() ?? selectedLocation;
+    if (suggestion.source === "google") {
+      setSearching(true);
+      try {
+        const resolved = await resolveGoogleSuggestion(suggestion, { lat: center.lat, lng: center.lng });
+        goToPlace(resolved.lat, resolved.lng, resolved.name);
+      } catch {
+        setSearchStatus("Google no ha podido abrir ese lugar. Prueba otra sugerencia.");
+      } finally { setSearching(false); }
+      return;
+    }
+    if (suggestion.lat !== undefined && suggestion.lng !== undefined) {
+      goToPlace(suggestion.lat, suggestion.lng, suggestion.mainText);
+    }
+  };
+
+  // Autocompletado en vivo mientras escribe: Google Places si hay clave;
+  // si no, o si Google falla, respaldo gratuito OSM/Photon/Overpass.
+  useEffect(() => {
+    const query = search.trim();
+    if (query.length < 3) { setSuggestions([]); setSuggestionsOpen(false); return; }
+    const requestId = ++searchRequestRef.current;
+    const timer = window.setTimeout(async () => {
+      const center = mapRef.current?.getCenter() ?? selectedLocation;
+      const origin = { lat: center.lat, lng: center.lng };
+      if (GOOGLE_MAPS_KEY) {
+        try {
+          const google = await fetchGoogleSuggestions(query, origin);
+          if (searchRequestRef.current !== requestId) return;
+          if (google.length) {
+            setSuggestions(google); setSuggestionsOpen(true); setActiveSuggestion(-1);
+            setSearchStatus("");
+            return;
+          }
+        } catch {
+          if (searchRequestRef.current !== requestId) return;
+          setSearchStatus("Google Places no está disponible; buscando en OpenStreetMap.");
+        }
+      }
+      try {
+        const params = new URLSearchParams({ q: query, lat: String(origin.lat), lng: String(origin.lng) });
+        const response = await fetch("/api/geocode?" + params.toString());
+        if (!response.ok) throw new Error("geocode");
+        const results = await response.json() as Array<{ lat: string; lon: string; display_name: string; mainText?: string; secondaryText?: string }>;
+        if (searchRequestRef.current !== requestId) return;
+        setSuggestions(results.slice(0, 6).map((r, i) => {
+          const lat = Number(r.lat); const lng = Number(r.lon);
+          return {
+            id: `osm-${i}-${r.display_name}`,
+            mainText: r.mainText || r.display_name.split(",")[0],
+            secondaryText: r.secondaryText || r.display_name.split(",").slice(1, 3).join(",").trim(),
+            source: "openstreetmap" as const, lat, lng,
+            distanceMeters: distanceMeters(origin.lat, origin.lng, lat, lng)
+          };
+        }));
+        setSuggestionsOpen(true); setActiveSuggestion(-1);
+      } catch {
+        if (searchRequestRef.current === requestId) { setSuggestions([]); setSuggestionsOpen(false); }
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // selectedLocation solo como origen inicial; el centro vivo manda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = search.trim();
     if (!query) return;
-
+    if (activeSuggestion >= 0 && suggestions[activeSuggestion]) {
+      void chooseSuggestion(suggestions[activeSuggestion]);
+      return;
+    }
+    if (suggestions.length) { void chooseSuggestion(suggestions[0]); return; }
     setSearching(true);
     try {
-      const response = await fetch("/api/geocode?q=" + encodeURIComponent(query));
+      const center = mapRef.current?.getCenter() ?? selectedLocation;
+      const params = new URLSearchParams({ q: query, lat: String(center.lat), lng: String(center.lng) });
+      const response = await fetch("/api/geocode?" + params.toString());
       if (!response.ok) throw new Error("No se ha podido buscar la dirección.");
-      const results = await response.json() as Array<{ lat: string; lon: string; display_name: string }>;
-      if (!results.length) {
-        setMapMessage("No hemos encontrado esa dirección. Prueba con otra búsqueda.");
-        return;
-      }
-
-      const result = results[0];
-      const lng = Number(result.lon);
-      const lat = Number(result.lat);
-      if (
-        !Number.isFinite(lng) || !Number.isFinite(lat) ||
-        lng < -180 || lng > 180 || lat < -90 || lat > 90 ||
-        !result.display_name
-      ) {
-        setMapMessage("El buscador ha devuelto unas coordenadas no válidas. Prueba otra búsqueda.");
-        return;
-      }
-      if (!mapRef.current) {
-        setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
-        return;
-      }
-      mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
-      setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
-      setSelectedLocation({ lat, lng });
-      setSelectedPoint(null);
-      clearTerraces();
-      setSearch("");
-      setMobilePanelOpen(false);
+      const results = await response.json() as Array<{ lat: string; lon: string; display_name: string; mainText?: string }>;
+      if (!results.length) { setSearchStatus("No hemos encontrado ese lugar. Prueba con otro nombre o municipio."); return; }
+      const r = results[0];
+      goToPlace(Number(r.lat), Number(r.lon), r.mainText || r.display_name.split(",").slice(0, 2).join(","));
     } catch {
-      setMapMessage("La búsqueda no está disponible en este momento.");
-    } finally {
-      setSearching(false);
-    }
+      setSearchStatus("La búsqueda no está disponible en este momento.");
+    } finally { setSearching(false); }
   };
 
   // Geolocalización como antes: al abrir se pide la ubicación del
@@ -1113,21 +1181,52 @@ export default function SolarisExperience() {
               <span className="section-index">01</span>
               <span>LOCALIZACIÓN</span>
             </div>
-            <form className="search-form" onSubmit={searchPlace}>
+            <form className="search-form" onSubmit={searchPlace} role="search">
               <span className="search-icon" aria-hidden="true"><IconSearch /></span>
               <input
                 type="search"
                 enterKeyHint="search"
                 autoComplete="off"
+                role="combobox"
+                aria-expanded={suggestionsOpen && suggestions.length > 0}
+                aria-controls="place-suggestions"
+                aria-activedescendant={activeSuggestion >= 0 ? `place-suggestion-${activeSuggestion}` : undefined}
                 aria-label="Buscar una dirección o lugar"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
+                onFocus={() => { if (suggestions.length) setSuggestionsOpen(true); }}
+                onBlur={() => window.setTimeout(() => setSuggestionsOpen(false), 150)}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown") { event.preventDefault(); setSuggestionsOpen(true); setActiveSuggestion((v) => Math.min(v + 1, suggestions.length - 1)); }
+                  else if (event.key === "ArrowUp") { event.preventDefault(); setActiveSuggestion((v) => Math.max(v - 1, -1)); }
+                  else if (event.key === "Escape") { setSuggestionsOpen(false); setActiveSuggestion(-1); }
+                }}
                 placeholder="Busca una calle, plaza o terraza"
               />
               <button type="submit" disabled={searching} aria-label="Buscar lugar">
                 {searching ? "…" : <IconArrowUpRight />}
               </button>
             </form>
+            {suggestionsOpen && suggestions.length > 0 && (
+              <ul className="place-suggestions" id="place-suggestions" role="listbox" aria-label="Sugerencias de lugares">
+                {suggestions.map((suggestion, index) => (
+                  <li key={suggestion.id} id={`place-suggestion-${index}`} role="option" aria-selected={index === activeSuggestion}>
+                    <button type="button" className={index === activeSuggestion ? "is-active" : ""}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void chooseSuggestion(suggestion)}>
+                      <span className="suggestion-pin"><IconMapPin /></span>
+                      <span className="suggestion-text">
+                        <strong>{suggestion.mainText}</strong>
+                        {suggestion.secondaryText && <small>{suggestion.secondaryText}</small>}
+                      </span>
+                      {formatDistance(suggestion.distanceMeters) && <span className="suggestion-distance">{formatDistance(suggestion.distanceMeters)}</span>}
+                    </button>
+                  </li>
+                ))}
+                <li className="suggestions-attribution">{suggestions[0]?.source === "google" ? "Sugerencias de Google" : "Sugerencias de OpenStreetMap"}</li>
+              </ul>
+            )}
+            {searchStatus && <p className="search-status" role="status">{searchStatus}</p>}
             <div className="location-current">
               <span className="pin-icon"><IconMapPin /></span>
               <span>{placeName}</span>
