@@ -15,14 +15,20 @@
  *   rayo del dedo con ese plano (sin tocar la GPU). Al ser absoluto
  *   (ancla contra dedo, no incrementos), da igual la frecuencia de
  *   eventos: no acumula deriva ni lag.
- * - Pinza: zoom 1:1 con la distancia entre dedos, calculado desde la
- *   foto inicial del gesto, con el ancla bajo el punto medio.
- * - Dos dedos (Fase 0.4.8): el gesto se procesa una vez por frame
- *   (los eventos llegan dedo a dedo y el estado intermedio parece un
- *   giro), se clasifica pronto en zoom/giro/inclinación/combinado y el
- *   modo queda bloqueado. Girar sigue el ángulo entre dedos 1:1,
- *   arrastrar en vertical inclina (arriba 3D, abajo cenital) y todo
- *   orbita sobre el ancla, sin zoom parásito ni deriva del centro.
+ * - Dos dedos (Fase 0.4.9): modelo Google Maps simultáneo, sin
+ *   clasificación ni bloqueo de modo (el bloqueo de la 0.4.8 se sentía
+ *   distinto: en un gesto combinado ganaba un modo y los demás se
+ *   perdían, y no se podía pasar de inclinar a pinzar sin soltar).
+ *   Cada frame se descompone el movimiento de los dedos en zoom
+ *   (distancia entre dedos, 1:1), giro (ángulo entre dedos, 1:1),
+ *   inclinación (desplazamiento vertical conjunto de ambos dedos,
+ *   arriba 3D y abajo cenital) y paneo (punto medio), y todo se aplica
+ *   a la vez, proporcional, orbitando sobre el ancla: ningún
+ *   componente mete zoom, giro o deriva más allá de lo que piden los
+ *   dedos. Solo hay un filtrado suave del ruido: los deltas diminutos
+ *   se acumulan hasta superar un umbral mínimo, sin perder recorrido.
+ *   Al soltar con velocidad, la inercia continúa zoom/giro/
+ *   inclinación/paneo con frenado exponencial, como Google Maps.
  * - Inercia por velocidad real (px/s) con frenado exponencial por
  *   tiempo, no por frame: igual a 60 que a 120 Hz.
  * - Doble toque y toque con dos dedos: zoom animado suave, sin salto.
@@ -41,19 +47,13 @@ export type CesiumGestureOptions = {
 const MIN_DISTANCE = 40; // m al ancla: máximo acercamiento útil
 const MAX_DISTANCE = 32_000_000; // ver la bola del mundo entera
 const GLOBE_HEIGHT = 150_000; // por encima, arrastrar gira el globo
-// Reconocimiento del gesto de dos dedos (Fase 0.4.8): umbrales cortos
-// para que el modo se decida pronto y luego quede bloqueado, como Google
-// Maps. Sin bloqueo, girar los dedos cierra la pinza y mete zoom, e
-// inclinar separaba los dedos y también; medido: giro de 40° cerrando la
-// pinza un 15 % alejaba ×1,18, e inclinar 160 px cambiaba la distancia
-// ×0,76 y arrastraba el centro 160 px con los dedos.
-const ZOOM_LOCK = 0.035; // |ln ratio| para decidir zoom
-const ROTATE_LOCK = 0.03; // rad (~1,7°) para decidir giro
-const TILT_LOCK_PX = 10; // desplazamiento vertical para decidir inclinación
-const COMBINED_ZOOM = 0.1; // zoom+giro claros a la vez: gesto combinado
-const COMBINED_ROTATE = 0.09;
-const ESCAPE_ZOOM = 0.07; // en modo giro, zoom claro pasa a combinado
-const ESCAPE_ROTATE = 0.07; // en modo zoom, giro claro pasa a combinado
+// Gesto de dos dedos simultáneo (Fase 0.4.9): sin umbrales de modo.
+// Solo deadband mínima contra el ruido del sensor, con acumulación:
+// lo que no supera el umbral en un frame se suma al siguiente, así el
+// recorrido no se pierde y el movimiento lento sigue siendo 1:1.
+const DEADBAND_LOG_ZOOM = 0.0012;
+const DEADBAND_ANGLE = 0.0012; // rad
+const DEADBAND_TILT_PX = 0.4;
 const TILT_PER_PX = 0.0048; // rad/px (~0,28°/px, como Google Maps)
 const PITCH_MIN = -88; // grados: casi cenital
 const PITCH_MAX = -16; // grados: inclinado 3D sin meterse en el horizonte
@@ -185,23 +185,32 @@ export function attachCesiumGestures(
     moved: number;
     samples: { t: number; x: number; y: number }[];
   } | null = null;
-  type PinchMode = "undecided" | "zoom" | "rotate" | "tilt" | "zoom-rotate";
-  let pinch: {
+  type PinchState = {
     anchor: Anchor;
-    /** Dónde estaba el ancla en pantalla al empezar: la inclinación lo
-     *  mantiene ahí en vez de seguir a los dedos (si no, panea). */
+    /** Dónde está el ancla en pantalla: sigue al punto medio en paneo,
+     *  pero la parte vertical que se convierte en inclinación no lo
+     *  mueve (si no, inclinar también panearía). */
     anchorScreen: { x: number; y: number };
-    dist0: number;
-    angle0: number;
+    prevA: { x: number; y: number };
+    prevB: { x: number; y: number };
+    prevDist: number;
+    prevAngle: number;
+    heading: number;
+    pitch: number;
     mid0: { x: number; y: number };
-    camPos0: CesiumType.Cartesian3;
-    camDist0: number;
-    camRight0: CesiumType.Cartesian3;
-    heading0: number;
-    pitch0: number;
+    dist0: number;
     startAt: number;
-    mode: PinchMode;
-  } | null = null;
+    lastFrameAt: number;
+    // Deadband con acumulación (recorrido no perdido).
+    accLogZoom: number;
+    accAngle: number;
+    accTiltPx: number;
+    // Velocidades al soltar, para la inercia de dos dedos.
+    vel: { panX: number; panY: number; heading: number; pitch: number; logDist: number };
+  };
+  let pinch: PinchState | null = null;
+  /** Pinza recién soltada a la espera del segundo dedo (inercia/tap). */
+  let pendingPinchRelease: { at: number; state: PinchState } | null = null;
   let lastTapAt = 0;
   let lastTapPos = { x: 0, y: 0 };
   let animFrame = 0;
@@ -301,49 +310,185 @@ export function attachCesiumGestures(
       pinch = null;
       return;
     }
+    const now = performance.now();
     pinch = {
       anchor,
-      anchorScreen: mid,
-      dist0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
-      angle0: Math.atan2(b.y - a.y, b.x - a.x),
+      anchorScreen: { ...mid },
+      prevA: { ...a },
+      prevB: { ...b },
+      prevDist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      prevAngle: Math.atan2(b.y - a.y, b.x - a.x),
+      heading: camera.heading,
+      pitch: camera.pitch,
       mid0: mid,
-      camPos0: Cesium.Cartesian3.clone(camera.position),
-      camDist0: Cesium.Cartesian3.distance(camera.position, anchor.point),
-      camRight0: Cesium.Cartesian3.clone(camera.right),
-      heading0: camera.heading,
-      pitch0: camera.pitch,
-      startAt: performance.now(),
-      mode: "undecided"
+      dist0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      startAt: now,
+      lastFrameAt: now,
+      accLogZoom: 0,
+      accAngle: 0,
+      accTiltPx: 0,
+      vel: { panX: 0, panY: 0, heading: 0, pitch: 0, logDist: 0 }
     };
     pan = null;
+    pendingPinchRelease = null;
   };
+
   /**
-   * Al decidir (o cambiar) el modo, la foto inicial pasa a ser el estado
-   * actual de cámara y dedos: lo bloqueado se queda como está y lo activo
-   * sigue 1:1 desde ahí, sin salto ni arrastre de lo ya recorrido.
+   * Aplica un delta de dos dedos ya descompuesto, todo a la vez:
+   * zoom (logDistDelta), giro (angleDelta entre dedos), inclinación
+   * (tiltDyPx vertical conjunto) y paneo (anchorDx/Dy). Órbita sobre
+   * el ancla: girar/inclinar no cambia la distancia, y la distancia
+   * solo cambia lo que pide la separación entre dedos. Sin zoom,
+   * giro ni deriva parásitos.
    */
-  const rebasePinch = (
-    dist: number,
-    angle: number,
-    mid: { x: number; y: number },
-    mode: PinchMode
+  const applyPinchDelta = (
+    state: PinchState,
+    logDistDelta: number,
+    angleDelta: number,
+    tiltDyPx: number,
+    anchorDx: number,
+    anchorDy: number
   ) => {
-    if (!pinch) return;
-    pinch.mode = mode;
-    pinch.dist0 = Math.max(1, dist);
-    pinch.angle0 = angle;
-    pinch.mid0 = mid;
-    pinch.camPos0 = Cesium.Cartesian3.clone(camera.position);
-    pinch.camDist0 = Cesium.Cartesian3.distance(camera.position, pinch.anchor.point);
-    pinch.camRight0 = Cesium.Cartesian3.clone(camera.right);
-    pinch.heading0 = camera.heading;
-    pinch.pitch0 = camera.pitch;
+    const headingDelta = -angleDelta; // giro horario de dedos = mapa con ellos
+    const pitch = Math.max(
+      Cesium.Math.toRadians(PITCH_MIN),
+      Math.min(
+        Cesium.Math.toRadians(PITCH_MAX),
+        state.pitch - tiltDyPx * TILT_PER_PX
+      )
+    );
+    const pitchDelta = pitch - state.pitch;
+    const offset = Cesium.Cartesian3.subtract(
+      camera.position,
+      state.anchor.point,
+      new Cesium.Cartesian3()
+    );
+    const dist = Cesium.Cartesian3.magnitude(offset);
+    if (pitchDelta !== 0) {
+      const tilt = Cesium.Matrix3.fromQuaternion(
+        Cesium.Quaternion.fromAxisAngle(camera.right, pitchDelta)
+      );
+      Cesium.Matrix3.multiplyByVector(tilt, offset, offset);
+    }
+    if (headingDelta !== 0) {
+      const spin = Cesium.Matrix3.fromQuaternion(
+        Cesium.Quaternion.fromAxisAngle(state.anchor.normal, -headingDelta)
+      );
+      Cesium.Matrix3.multiplyByVector(spin, offset, offset);
+    }
+    const targetDist = Math.max(
+      MIN_DISTANCE,
+      Math.min(MAX_DISTANCE, dist * Math.exp(logDistDelta))
+    );
+    Cesium.Cartesian3.multiplyByScalar(offset, targetDist / dist, offset);
+    state.heading += headingDelta;
+    state.pitch = pitch;
+    camera.setView({
+      destination: Cesium.Cartesian3.add(
+        state.anchor.point,
+        offset,
+        new Cesium.Cartesian3()
+      ),
+      orientation: { heading: state.heading, pitch: state.pitch, roll: 0 }
+    });
+    state.anchorScreen.x += anchorDx;
+    state.anchorScreen.y += anchorDy;
+    if (cameraHeight() > GLOBE_HEIGHT) {
+      rotateGlobeTo(state.anchor, state.anchorScreen.x, state.anchorScreen.y);
+    } else {
+      shiftAnchorTo(state.anchor, state.anchorScreen.x, state.anchorScreen.y);
+    }
+  };
+
+  /** Al soltar, aplica lo acumulado en la deadband: recorrido no perdido. */
+  const flushPinchDeadband = (state: PinchState) => {
+    if (state.accLogZoom || state.accAngle || state.accTiltPx) {
+      applyPinchDelta(
+        state,
+        -state.accLogZoom,
+        state.accAngle,
+        state.accTiltPx,
+        0,
+        0
+      );
+      state.accLogZoom = 0;
+      state.accAngle = 0;
+      state.accTiltPx = 0;
+    }
+  };
+
+  /**
+   * Inercia de dos dedos al soltar con velocidad, como Google Maps:
+   * paneo, zoom, giro e inclinación continúan y frenan con decaimiento
+   * exponencial por tiempo (igual a 60 que a 120 Hz).
+   */
+  const startPinchInertia = (state: PinchState): boolean => {
+    const heldMs = performance.now() - state.lastFrameAt;
+    const stale = Math.exp(-heldMs / 90); // dedos quietos antes de soltar: sin inercia
+    const vel = {
+      panX: state.vel.panX * stale,
+      panY: state.vel.panY * stale,
+      heading: state.vel.heading * stale,
+      pitch: state.vel.pitch * stale,
+      logDist: state.vel.logDist * stale
+    };
+    const panSpeed = Math.hypot(vel.panX, vel.panY);
+    if (
+      panSpeed < 120 &&
+      Math.abs(vel.heading) < 0.35 &&
+      Math.abs(vel.pitch) < 0.35 &&
+      Math.abs(vel.logDist) < 0.35
+    ) {
+      return false;
+    }
+    const capPan = Math.min(1, 2600 / Math.max(1, panSpeed));
+    vel.panX *= capPan;
+    vel.panY *= capPan;
+    vel.heading = Math.max(-3, Math.min(3, vel.heading));
+    vel.pitch = Math.max(-3, Math.min(3, vel.pitch));
+    vel.logDist = Math.max(-3, Math.min(3, vel.logDist));
+    cancelAnim();
+    setInteracting(true);
+    let lastAt = performance.now();
+    const step = (now: number) => {
+      if (disposed) return;
+      const dt = Math.min(50, Math.max(0, now - lastAt)) / 1000;
+      lastAt = now;
+      const decay = Math.exp(-dt / 0.3);
+      vel.panX *= decay;
+      vel.panY *= decay;
+      vel.heading *= decay;
+      vel.pitch *= decay;
+      vel.logDist *= decay;
+      applyPinchDelta(
+        state,
+        vel.logDist * dt,
+        -vel.heading * dt,
+        (-vel.pitch * dt) / TILT_PER_PX,
+        vel.panX * dt,
+        vel.panY * dt
+      );
+      if (
+        Math.hypot(vel.panX, vel.panY) < 15 &&
+        Math.abs(vel.heading) < 0.05 &&
+        Math.abs(vel.pitch) < 0.05 &&
+        Math.abs(vel.logDist) < 0.05
+      ) {
+        animFrame = 0;
+        if (pointers.size === 0) setInteracting(false);
+        return;
+      }
+      animFrame = requestAnimationFrame(step);
+    };
+    animFrame = requestAnimationFrame(step);
+    return true;
   };
 
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (event.ctrlKey || event.shiftKey) return; // escritorio: controles nativos
     cancelAnim();
+    pendingPinchRelease = null;
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -356,150 +501,96 @@ export function attachCesiumGestures(
   };
 
   let pinchFrame = 0;
+  /**
+   * Descomposición simultánea tipo Google Maps, una vez por frame con
+   * ambos dedos actualizados (los eventos llegan dedo a dedo y el
+   * estado intermedio parece un giro). Sin clasificación ni bloqueo:
+   * zoom, giro, inclinación y paneo se aplican a la vez, cada uno
+   * proporcional a lo que hacen los dedos en ese frame, así se puede
+   * pasar de inclinar a pinzar a girar sin soltar, como en el vídeo.
+   */
   const processPinch = () => {
     if (!pinch || pointers.size !== 2 || disposed) return;
+    const state = pinch;
     const [a, b] = [...pointers.values()];
     const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
     const angle = Math.atan2(b.y - a.y, b.x - a.x);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const ratio = dist / pinch.dist0;
-    let angleDelta = angle - pinch.angle0;
+    const dMid = {
+      x: mid.x - (state.prevA.x + state.prevB.x) / 2,
+      y: mid.y - (state.prevA.y + state.prevB.y) / 2
+    };
+    let angleDelta = angle - state.prevAngle;
     if (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
     if (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
-    const dx = mid.x - pinch.mid0.x;
-    const dy = mid.y - pinch.mid0.y;
-    const zoomPx = Math.abs(dist - pinch.dist0);
-    const arcPx = Math.abs(angleDelta) * pinch.dist0;
+    const logZoomDelta = Math.log(dist / state.prevDist);
 
-    const apply = (zooming: boolean, rotating: boolean, tilting: boolean) => {
-      if (!pinch) return;
-      // Zoom 1:1 desde la foto inicial: separar los dedos al doble
-      // acerca el doble, como Google Maps, sin deriva acumulada.
-      const targetDist = zooming
-        ? Math.max(MIN_DISTANCE, Math.min(MAX_DISTANCE, pinch.camDist0 / ratio))
-        : pinch.camDist0;
-      // Girar los dedos en sentido horario gira el mapa con ellos 1:1:
-      // el rumbo baja lo mismo que sube el ángulo entre dedos.
-      const heading = rotating ? pinch.heading0 - angleDelta : pinch.heading0;
-      // Dos dedos hacia arriba inclinan a 3D, hacia abajo a cenital.
-      const pitch = tilting
-        ? Math.max(
-            Cesium.Math.toRadians(PITCH_MIN),
-            Math.min(
-              Cesium.Math.toRadians(PITCH_MAX),
-              pinch.pitch0 - dy * TILT_PER_PX
-            )
-          )
-        : pinch.pitch0;
-      // Órbita sobre el ancla, no rotación sobre la cámara seguida de
-      // traslación: girar/inclinar no cambia la distancia al ancla, así
-      // que no aparece zoom parásito ni el centro se escapa.
-      const offset = Cesium.Cartesian3.subtract(
-        pinch.camPos0,
-        pinch.anchor.point,
-        new Cesium.Cartesian3()
-      );
-      const pitchDelta = pitch - pinch.pitch0;
-      if (pitchDelta !== 0) {
-        const tilt = Cesium.Matrix3.fromQuaternion(
-          Cesium.Quaternion.fromAxisAngle(pinch.camRight0, pitchDelta)
-        );
-        Cesium.Matrix3.multiplyByVector(tilt, offset, offset);
-      }
-      const headingDelta = heading - pinch.heading0;
-      if (headingDelta !== 0) {
-        const spin = Cesium.Matrix3.fromQuaternion(
-          Cesium.Quaternion.fromAxisAngle(pinch.anchor.normal, -headingDelta)
-        );
-        Cesium.Matrix3.multiplyByVector(spin, offset, offset);
-      }
-      Cesium.Cartesian3.multiplyByScalar(
-        offset,
-        targetDist / pinch.camDist0,
-        offset
-      );
-      camera.setView({
-        destination: Cesium.Cartesian3.add(
-          pinch.anchor.point,
-          offset,
-          new Cesium.Cartesian3()
-        ),
-        orientation: { heading, pitch, roll: 0 }
-      });
-      // El ancla queda bajo el punto medio de los dedos; al inclinar se
-      // queda donde estaba, porque si sigue a los dedos el mapa panea
-      // en vez de inclinarse.
-      const target = tilting ? pinch.anchorScreen : mid;
-      if (cameraHeight() > GLOBE_HEIGHT) rotateGlobeTo(pinch.anchor, target.x, target.y);
-      else shiftAnchorTo(pinch.anchor, target.x, target.y);
-    };
+    // Descomposición del centroide, como Google Maps: el desplazamiento
+    // vertical conjunto de los dos dedos es inclinación (arriba 3D,
+    // abajo cenital) y el horizontal es paneo. Es la descomposición
+    // exacta del movimiento común de los dedos, así que zoom, giro,
+    // inclinación y paneo conviven sin suprimirse entre sí: pinzar,
+    // girar y subir los dedos a la vez hace las tres cosas a la vez.
+    const tiltDy = dMid.y;
+    const anchorDx = dMid.x;
+    const anchorDy = 0;
 
-    // Decidir el modo pronto y bloquearlo: cada gesto hace solo lo
-    // suyo. Girar no mete zoom aunque la pinza se cierre, inclinar no
-    // mete zoom ni giro aunque los dedos se separen, y la pinza no
-    // tuerce el mapa. Zoom+giro claros a la vez sí combinan.
-    if (pinch.mode === "undecided") {
-      const tiltPx = Math.abs(dy);
-      let mode: PinchMode | null = null;
-      if (
-        tiltPx >= TILT_LOCK_PX &&
-        tiltPx >= zoomPx * 1.4 &&
-        tiltPx >= arcPx * 1.4 &&
-        tiltPx >= Math.abs(dx) * 1.2
-      ) {
-        mode = "tilt";
-      } else if (
-        Math.abs(Math.log(ratio)) >= COMBINED_ZOOM &&
-        Math.abs(angleDelta) >= COMBINED_ROTATE
-      ) {
-        mode = "zoom-rotate";
-      } else if (Math.abs(angleDelta) >= ROTATE_LOCK && arcPx >= zoomPx * 1.3) {
-        mode = "rotate";
-      } else if (Math.abs(Math.log(ratio)) >= ZOOM_LOCK && zoomPx >= arcPx * 2) {
-        mode = "zoom";
-      }
-      if (!mode) {
-        // Tramo inicial aún sin decidir: se aplica solo lo que va en
-        // cabeza, para que no haya salto al bloquear ni se meta lo
-        // parásito. Si manda el desplazamiento vertical (inclinación
-        // en camino) no se aplica nada: el centro no sigue a los dedos.
-        const tiltPx2 = Math.abs(dy);
-        apply(
-          zoomPx >= arcPx * 0.7 && zoomPx >= tiltPx2 * 0.7,
-          arcPx >= zoomPx * 0.7 && arcPx >= tiltPx2 * 0.7,
-          false
-        );
-        return;
-      }
-      // Aplicar el gesto completo hasta aquí y luego rebasar: así no
-      // se pierde el tramo que hizo saltar el bloqueo.
-      apply(
-        mode === "zoom" || mode === "zoom-rotate",
-        mode === "rotate" || mode === "zoom-rotate",
-        mode === "tilt"
-      );
-      rebasePinch(dist, angle, mid, mode);
-      return;
-    }
-    // Salida a combinado solo si el otro gesto es comparable al que
-    // manda, no por el cierre natural de la pinza al girar.
-    if (
-      (pinch.mode === "rotate" &&
-        Math.abs(Math.log(ratio)) > ESCAPE_ZOOM &&
-        Math.abs(Math.log(ratio)) >= Math.abs(angleDelta) * 0.8) ||
-      (pinch.mode === "zoom" &&
-        Math.abs(angleDelta) > ESCAPE_ROTATE &&
-        Math.abs(angleDelta) >= Math.abs(Math.log(ratio)) * 0.8)
-    ) {
-      apply(true, true, false);
-      rebasePinch(dist, angle, mid, "zoom-rotate");
-      return;
-    }
-    apply(
-      pinch.mode === "zoom" || pinch.mode === "zoom-rotate",
-      pinch.mode === "rotate" || pinch.mode === "zoom-rotate",
-      pinch.mode === "tilt"
+    // Deadband mínima con acumulación contra el ruido del sensor.
+    state.accLogZoom += logZoomDelta;
+    state.accAngle += angleDelta;
+    state.accTiltPx += tiltDy;
+    const applyLogZoom =
+      Math.abs(state.accLogZoom) >= DEADBAND_LOG_ZOOM ? state.accLogZoom : 0;
+    const applyAngle =
+      Math.abs(state.accAngle) >= DEADBAND_ANGLE ? state.accAngle : 0;
+    const applyTilt =
+      Math.abs(state.accTiltPx) >= DEADBAND_TILT_PX ? state.accTiltPx : 0;
+    if (applyLogZoom) state.accLogZoom = 0;
+    if (applyAngle) state.accAngle = 0;
+    if (applyTilt) state.accTiltPx = 0;
+
+    applyPinchDelta(
+      state,
+      -applyLogZoom,
+      applyAngle,
+      applyTilt,
+      anchorDx,
+      anchorDy
     );
+
+    // Velocidades suavizadas para la inercia al soltar.
+    const now = performance.now();
+    const dt = Math.max(1, now - state.lastFrameAt) / 1000;
+    const keep = Math.exp(-dt / 0.08);
+    const mix = (prev: number, inst: number) => prev * keep + inst * (1 - keep);
+    state.vel.panX = mix(state.vel.panX, anchorDx / dt);
+    state.vel.panY = mix(state.vel.panY, anchorDy / dt);
+    state.vel.heading = mix(state.vel.heading, -angleDelta / dt);
+    state.vel.pitch = mix(state.vel.pitch, (-tiltDy * TILT_PER_PX) / dt);
+    state.vel.logDist = mix(state.vel.logDist, -logZoomDelta / dt);
+    state.lastFrameAt = now;
+
+    state.prevA = { ...a };
+    state.prevB = { ...b };
+    state.prevDist = dist;
+    state.prevAngle = angle;
+
+    // Si el ancla se sale de pantalla paneando, reanclar bajo el punto
+    // medio sin salto: la cámara no se mueve, solo cambia el pivote.
+    const rect = canvas.getBoundingClientRect();
+    if (
+      cameraHeight() <= GLOBE_HEIGHT &&
+      (state.anchorScreen.x < -80 ||
+        state.anchorScreen.x > rect.width + 80 ||
+        state.anchorScreen.y < -80 ||
+        state.anchorScreen.y > rect.height + 80)
+    ) {
+      const anchor = anchorAt(mid.x, mid.y);
+      if (anchor) {
+        state.anchor = anchor;
+        state.anchorScreen = { ...mid };
+      }
+    }
   };
 
   const onPointerMove = (event: PointerEvent) => {
@@ -509,9 +600,8 @@ export function attachCesiumGestures(
 
     if (pinch && pointers.size === 2) {
       // Los eventos llegan dedo a dedo: el estado intermedio con un
-      // solo dedo movido parece un giro (2,7° al inclinar) y bloquearía
-      // el modo equivocado. Se procesa una vez por frame, con los dos
-      // dedos ya actualizados, como hace Google Maps.
+      // solo dedo movido parece un giro. Se procesa una vez por frame,
+      // con los dos dedos ya actualizados, como hace Google Maps.
       if (!pinchFrame) {
         pinchFrame = requestAnimationFrame(() => {
           pinchFrame = 0;
@@ -534,13 +624,20 @@ export function attachCesiumGestures(
   };
 
   const onPointerUp = (event: PointerEvent) => {
+    // No perder el último frame de la pinza ni lo acumulado en deadband.
+    if (pinchFrame && pinch && pointers.size === 2) processPinch();
     if (pinchFrame) cancelAnimationFrame(pinchFrame);
     pinchFrame = 0;
     const wasPinch = pinch;
     const wasPan = pan;
+    if (wasPinch) flushPinchDeadband(wasPinch);
     pointers.delete(event.pointerId);
+    const now = performance.now();
     if (pointers.size === 1) {
-      // De pinza a un dedo: reanclar sin salto donde está el dedo que queda.
+      // De pinza a un dedo: reanclar sin salto donde está el dedo que
+      // queda. Si el segundo dedo se levanta enseguida, era soltar la
+      // pinza: inercia o toque con dos dedos, como Google Maps.
+      if (wasPinch) pendingPinchRelease = { at: now, state: wasPinch };
       const [rest] = [...pointers.values()];
       beginPan(rest.x, rest.y);
       if (pan) pan.moved = 99; // no es un toque
@@ -549,17 +646,25 @@ export function attachCesiumGestures(
     if (pointers.size > 0) return;
     pan = null;
     pinch = null;
-    const now = performance.now();
 
-    // Toque con dos dedos: alejar al doble, como Google Maps.
-    if (
-      wasPinch &&
-      now - wasPinch.startAt < 300 &&
-      Math.hypot(event.clientX - wasPinch.mid0.x, event.clientY - wasPinch.mid0.y) < 40
-    ) {
-      animateZoom(wasPinch.mid0.x, wasPinch.mid0.y, 2);
+    if (pendingPinchRelease && now - pendingPinchRelease.at < 150) {
+      const state = pendingPinchRelease.state;
+      pendingPinchRelease = null;
+      // Toque con dos dedos: alejar al doble, como Google Maps.
+      if (
+        state.startAt > now - 300 &&
+        Math.hypot(state.anchorScreen.x - state.mid0.x, state.anchorScreen.y - state.mid0.y) < 40 &&
+        Math.abs(Math.log(state.prevDist / state.dist0)) < 0.1
+      ) {
+        animateZoom(state.mid0.x, state.mid0.y, 2);
+        return;
+      }
+      // Inercia de dos dedos con la velocidad al soltar.
+      if (startPinchInertia(state)) return;
+      setInteracting(false);
       return;
     }
+    pendingPinchRelease = null;
     if (wasPan && wasPan.moved < 10 && now - wasPan.startAt < 300) {
       // Doble toque: acercar al doble hacia el punto tocado.
       if (
