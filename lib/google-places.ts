@@ -1,4 +1,9 @@
 import { distanceMeters, type PlaceSuggestion } from "@/lib/place-search";
+import {
+  matchGooglePlaceName,
+  GOOGLE_NAME_MAX_DISTANCE_METERS,
+  type GooglePlaceCandidate
+} from "@/lib/place-name-match";
 
 /**
  * Google Places (nuevo Autocomplete Data) como estaba antes: clave pública
@@ -24,7 +29,16 @@ type GooglePlacePrediction = {
   };
 };
 
+type GoogleNearbyPlace = {
+  displayName?: string;
+  types?: string[];
+  location?: { lat: number | (() => number); lng: number | (() => number) };
+};
+
 type PlacesLibrary = {
+  Place?: {
+    searchNearby: (request: Record<string, unknown>) => Promise<{ places: GoogleNearbyPlace[] }>;
+  };
   AutocompleteSuggestion: {
     fetchAutocompleteSuggestions: (request: Record<string, unknown>) => Promise<{
       suggestions: Array<{ placePrediction?: GooglePlacePrediction }>;
@@ -144,4 +158,83 @@ export async function resolveGoogleSuggestion(
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error("Coordenadas de Google no válidas.");
   void distanceMeters(center.lat, center.lng, lat, lng);
   return { lat, lng, name: place.displayName || suggestion.mainText };
+}
+
+/**
+ * Nombre actual en Google de un local OSM (los nombres OSM a veces son
+ * antiguos). Una llamada Places Nearby por local, con caché en memoria y
+ * sessionStorage (incluidos los «sin coincidencia») para no gastar cuota
+ * repitiendo. Sin clave o ante cualquier fallo devuelve null y se queda
+ * el nombre OSM. La coincidencia exige ≤60 m y hostelería o nombre
+ * parecido (ver lib/place-name-match.ts).
+ */
+const googleNameCache = new Map<string, string | null>();
+const GOOGLE_NAME_CACHE_PREFIX = "solaris-google-name:v1:";
+
+function googleNameCacheKey(venue: { id: string; lat: number; lng: number }): string {
+  return GOOGLE_NAME_CACHE_PREFIX + venue.id + ":" + venue.lat.toFixed(5) + "," + venue.lng.toFixed(5);
+}
+
+function readCachedGoogleName(key: string): string | null | undefined {
+  if (googleNameCache.has(key)) return googleNameCache.get(key);
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (raw !== null) {
+      const value = raw === "" ? null : raw;
+      googleNameCache.set(key, value);
+      return value;
+    }
+  } catch { /* sessionStorage no disponible: solo memoria */ }
+  return undefined;
+}
+
+function writeCachedGoogleName(key: string, value: string | null): void {
+  googleNameCache.set(key, value);
+  try {
+    window.sessionStorage.setItem(key, value ?? "");
+  } catch { /* sin persistencia de sesión, no pasa nada */ }
+}
+
+export function hasGoogleMapsKey(): boolean {
+  return GOOGLE_MAPS_KEY.length > 0;
+}
+
+export async function fetchGooglePlaceName(venue: {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+}): Promise<string | null> {
+  if (!GOOGLE_MAPS_KEY) return null;
+  const key = googleNameCacheKey(venue);
+  const cached = readCachedGoogleName(key);
+  if (cached !== undefined) return cached;
+  const places = await getPlacesLibrary();
+  if (!places.Place?.searchNearby) return null;
+  const { places: found } = await places.Place.searchNearby({
+    fields: ["displayName", "location", "types"],
+    locationRestriction: {
+      center: { lat: venue.lat, lng: venue.lng },
+      radius: GOOGLE_NAME_MAX_DISTANCE_METERS
+    },
+    includedTypes: ["restaurant", "bar", "cafe", "bakery"],
+    maxResultCount: 5,
+    rankPreference: "DISTANCE",
+    language: "es",
+    region: "es"
+  });
+  const candidates: GooglePlaceCandidate[] = (found ?? [])
+    .map((place) => {
+      const location = place.location;
+      if (!location || !place.displayName) return null;
+      const lat = typeof location.lat === "function" ? location.lat() : location.lat;
+      const lng = typeof location.lng === "function" ? location.lng() : location.lng;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      return { displayName: place.displayName, lat, lng, types: place.types ?? [] };
+    })
+    .filter((candidate): candidate is GooglePlaceCandidate => Boolean(candidate));
+  const match = matchGooglePlaceName(venue, candidates);
+  const googleName = match?.googleName ?? null;
+  writeCachedGoogleName(key, googleName);
+  return googleName;
 }

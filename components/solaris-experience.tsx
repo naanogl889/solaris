@@ -27,7 +27,7 @@ import {
   type BuildingFeature,
   type FeatureCollection
 } from "@/lib/solar";
-import TerraceFinder, { type TerraceResult } from "@/components/terrace-finder";
+import TerraceFinder, { terraceDisplayName, type TerraceResult } from "@/components/terrace-finder";
 import { GOOGLE_MAPS_KEY, fetchGoogleSuggestions, resolveGoogleSuggestion } from "@/lib/google-places";
 import { distanceMeters, formatDistance, type PlaceSuggestion } from "@/lib/place-search";
 
@@ -296,7 +296,7 @@ export default function SolarisExperience() {
   const [terraceMapResults, setTerraceMapResults] = useState<TerraceResult[]>([]);
   const [selectedTerraceId, setSelectedTerraceId] = useState<string | null>(null);
   const [terraceToast, setTerraceToast] = useState(false);
-  const [terracePopup, setTerracePopup] = useState<{ name: string; sunUntil: string; lng: number; lat: number } | null>(null);
+  const [terracePopup, setTerracePopup] = useState<{ id?: string; name: string; sunUntil: string; lng: number; lat: number } | null>(null);
   const terraceToastTimerRef = useRef<number | null>(null);
   const [terraceSearchSignal, setTerraceSearchSignal] = useState(0);
   // Centro visible del mapa: la búsqueda de terrazas es «en esta zona».
@@ -552,7 +552,7 @@ export default function SolarisExperience() {
             const id = String(properties.id ?? "");
             if (!id || !Number.isFinite(lng) || !Number.isFinite(lat)) return;
             setSelectedTerraceId(id);
-            setTerracePopup({ name: String(properties.name ?? "Bar"), sunUntil: String(properties.sunUntil ?? ""), lng, lat });
+            setTerracePopup({ id, name: String(properties.name ?? "Bar"), sunUntil: String(properties.sunUntil ?? ""), lng, lat });
             setMobilePanelOpen(false);
           });
           map.on("mouseenter", "solaris-terraces-points", () => {
@@ -834,7 +834,7 @@ export default function SolarisExperience() {
       geometry: { type: "Point", coordinates: [result.longitude, result.latitude] },
       properties: {
         id: result.id,
-        name: result.name,
+        name: terraceDisplayName(result),
         sunUntil: result.sunUntil ?? "",
         exposure: result.exposure,
         selected: result.id === selectedTerraceId
@@ -844,6 +844,17 @@ export default function SolarisExperience() {
       type: "FeatureCollection", features
     } as never);
   }, [terraceMapResults, selectedTerraceId, mapReady]);
+
+  // Si el nombre de Google llega tras abrir el popup, se actualiza en sitio.
+  useEffect(() => {
+    setTerracePopup((popup) => {
+      if (!popup?.id) return popup;
+      const result = terraceMapResults.find((item) => item.id === popup.id);
+      if (!result) return popup;
+      const name = terraceDisplayName(result);
+      return name === popup.name ? popup : { ...popup, name };
+    });
+  }, [terraceMapResults]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1336,7 +1347,7 @@ export default function SolarisExperience() {
             searchSignal={terraceSearchSignal}
             onFocusResult={(result) => {
               setSelectedTerraceId(result.id);
-              setTerracePopup({ name: result.name, sunUntil: result.sunUntil ?? "", lng: result.longitude, lat: result.latitude });
+              setTerracePopup({ id: result.id, name: terraceDisplayName(result), sunUntil: result.sunUntil ?? "", lng: result.longitude, lat: result.latitude });
               mapRef.current?.flyTo({
                 center: [result.longitude, result.latitude],
                 zoom: 18,

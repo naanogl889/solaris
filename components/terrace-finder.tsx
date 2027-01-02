@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fetchGooglePlaceName, hasGoogleMapsKey } from "@/lib/google-places";
 
 export type TerraceExposure = "sun" | "shade" | "mixed" | "unknown";
 
 export type TerraceResult = {
   id: string;
   name: string;
+  /** Nombre actual en Google Places si se encontró coincidencia fiable. */
+  googleName?: string | null;
   category: string;
   longitude: number;
   latitude: number;
@@ -76,6 +79,11 @@ function formatDistance(meters: number): string {
     : (meters / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " km";
 }
 
+/** Nombre a mostrar: el actual de Google si lo hay; si no, el de OSM. */
+export function terraceDisplayName(result: TerraceResult): string {
+  return result.googleName?.trim() || result.name;
+}
+
 function exposureLabel(exposure: TerraceExposure): string {
   if (exposure === "sun") return "SOL DIRECTO";
   if (exposure === "shade") return "SOMBRA";
@@ -124,6 +132,53 @@ export default function TerraceFinder({
       return score(b) - score(a) || a.distanceMeters - b.distanceMeters;
     });
   }, [results, filter]);
+  // Nombres actuales de Google (OSM a veces trae el nombre antiguo del bar):
+  // se enriquecen progresivamente los primeros visibles y el seleccionado,
+  // con caché por local para no gastar cuota. Sin clave no se hace nada.
+  const googleNameAttemptedRef = useRef<Set<string>>(new Set());
+  const resultsRef = useRef<TerraceResult[]>([]);
+  resultsRef.current = results;
+  const onResultsChangeRef = useRef(onResultsChange);
+  onResultsChangeRef.current = onResultsChange;
+  useEffect(() => {
+    if (!hasGoogleMapsKey() || !results.length) return;
+    const cap = showAll ? 30 : 15;
+    const targets = visibleResults.slice(0, cap);
+    const selected = selectedResultId
+      ? results.find((result) => result.id === selectedResultId)
+      : undefined;
+    if (selected && !targets.some((result) => result.id === selected.id)) targets.push(selected);
+    const pending = targets.filter(
+      (result) => result.googleName === undefined && !googleNameAttemptedRef.current.has(result.id)
+    );
+    if (!pending.length) return;
+    const queue = [...pending];
+    const worker = async () => {
+      while (queue.length) {
+        const result = queue.shift()!;
+        googleNameAttemptedRef.current.add(result.id);
+        try {
+          const googleName = await fetchGooglePlaceName({
+            id: result.id,
+            name: result.name,
+            lat: result.latitude,
+            lng: result.longitude
+          });
+          const next = resultsRef.current.map((item) =>
+            item.id === result.id ? { ...item, googleName } : item
+          );
+          resultsRef.current = next;
+          setResults(next);
+          onResultsChangeRef.current(next);
+        } catch {
+          // Google caído o sin permiso: se queda el nombre OSM y no se
+          // reintenta en esta sesión para no gastar cuota.
+        }
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]);
+  }, [results, visibleResults, showAll, selectedResultId]);
+
   const mixedCount = results.filter((result) => result.exposure === "mixed").length;
   const unknownCount = results.filter((result) => result.exposure === "unknown").length;
 
@@ -264,7 +319,7 @@ export default function TerraceFinder({
             <article key={result.id} className={selectedResultId === result.id ? "terrace-result is-selected" : "terrace-result"}>
               <button type="button" className="terrace-result-main" onClick={() => onFocusResult(result)}>
                 <span className={"terrace-result-status is-" + result.exposure}>{exposureLabel(result.exposure)}{result.sunUntil ? " · sol hasta las " + new Date(result.sunUntil).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"}) : ""}</span>
-                <strong>{result.name}</strong>
+                <strong>{terraceDisplayName(result)}</strong>
                 <span className="terrace-result-meta">{result.category} · {formatDistance(result.distanceMeters)}</span>
                 {result.address && <span className="terrace-result-meta">{result.address}</span>}
                 {result.openingHours && <span className="terrace-result-meta">Horario OSM: {result.openingHours} · no verificado en directo</span>}
@@ -308,7 +363,7 @@ export default function TerraceFinder({
 
       {results.length > 0 && (
         <p className="terrace-data-note">
-          Datos de terrazas: OpenStreetMap. Las zonas dibujadas tienen mejor localización; cuando solo existe la etiqueta «mesas exteriores», el punto de análisis es aproximado. El modelo no representa sombrillas, toldos, mobiliario ni horarios estacionales.
+          Datos de terrazas: OpenStreetMap{results.some((result) => result.googleName) ? "; nombres actualizados con Google" : ""}. Las zonas dibujadas tienen mejor localización; cuando solo existe la etiqueta «mesas exteriores», el punto de análisis es aproximado. El modelo no representa sombrillas, toldos, mobiliario ni horarios estacionales.
         </p>
       )}
     </section>
