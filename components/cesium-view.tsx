@@ -22,7 +22,7 @@
  * frame, y teselas progresivas sin saltar niveles ni cancelar
  * peticiones al mover (eso era el popping al parar).
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type * as CesiumType from "cesium";
 import { CESIUM_BASE_URL } from "@/lib/cesium-config";
 import { attachCesiumGestures } from "@/lib/cesium-gestures";
@@ -161,6 +161,12 @@ export default function CesiumView(props: Props) {
   const compassNeedleRef = useRef<SVGSVGElement | null>(null);
   const lastFocusKeyRef = useRef(-1);
   const markActiveRef = useRef<((ms?: number) => void) | null>(null);
+  // Altura real de la malla bajo la ubicación, muestreada una vez por
+  // coordenada (ver marcador de ubicación): sin ella el punto azul
+  // quedaba pegado al elipsoide, bajo la casa/calle, y se desplazaba
+  // por parallax al mover el mapa (Javier, 2027-01-02).
+  const locationSurfaceHeightRef = useRef(new Map<string, number>());
+  const [viewerReady, setViewerReady] = useState(false);
 
   // Arranque único del visor.
   useEffect(() => {
@@ -433,6 +439,9 @@ export default function CesiumView(props: Props) {
         viewer.scene.primitives.add(tileset);
         applyAltitudeMode();
         markActive(3000);
+        // Los marcadores pueden haberse fijado antes de que Cesium
+        // cargara: al estar listo se sincronizan de nuevo.
+        if (!disposed) setViewerReady(true);
       } catch (error) {
         console.error("SOLARIS Cesium error:", error);
         if (!disposed) {
@@ -527,17 +536,32 @@ export default function CesiumView(props: Props) {
     }
     if (props.userLocation) {
       // Punto fijo en sus coordenadas reales, estilo Google Maps:
-      // azul con borde blanco y sombra, pegado al suelo de la malla.
+      // azul con borde blanco y sombra, pegado a la superficie de la
+      // malla. OJO: RELATIVE_TO_GROUND pega al elipsoide/terreno del
+      // globo, NO a la malla fotorrealista de Google: el punto
+      // quedaba bajo la casa/calle real (10-20 m por debajo) y, con
+      // el depth test desactivado, se veía a través de los edificios
+      // desplazándose por parallax al panear/girar/inclinar, como si
+      // no estuviera fijo (Javier, 2027-01-02). La altura de la
+      // superficie se muestrea una vez por coordenada con
+      // clampToHeightMostDetailed y el marcador va en posición
+      // absoluta a esa altura: anclado al punto exacto, coste cero
+      // por frame.
       // Radio acotado y discreto: con la precisión real (60 m+) la
       // elipse tapaba varias casas como una mancha azul enorme.
+      const { lng, lat } = props.userLocation;
       const accuracy = Math.max(8, Math.min(22, props.userLocation.accuracy ?? 15));
+      const key = `${lng.toFixed(6)},${lat.toFixed(6)}`;
+      const surfaceHeight = locationSurfaceHeightRef.current.get(key);
+      const baseHeight = surfaceHeight ?? 0;
       viewer.entities.add({
         id: "user-location-halo",
-        position: Cesium.Cartesian3.fromDegrees(props.userLocation.lng, props.userLocation.lat, 0),
+        position: Cesium.Cartesian3.fromDegrees(lng, lat, baseHeight + 0.15),
         ellipse: {
           semiMajorAxis: accuracy,
           semiMinorAxis: accuracy,
-          height: 2,
+          height: baseHeight + 0.15,
+          heightReference: Cesium.HeightReference.NONE,
           material: Cesium.Color.fromCssColorString("#1a73e8").withAlpha(0.1),
           outline: true,
           outlineColor: Cesium.Color.fromCssColorString("#1a73e8").withAlpha(0.35),
@@ -546,15 +570,59 @@ export default function CesiumView(props: Props) {
       });
       viewer.entities.add({
         id: "user-location",
-        position: Cesium.Cartesian3.fromDegrees(props.userLocation.lng, props.userLocation.lat, 1),
+        position: Cesium.Cartesian3.fromDegrees(lng, lat, baseHeight + 0.2),
         billboard: {
           image: dotImage("#1a73e8", "#1557b0"),
           width: 30,
           height: 30,
-          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+          heightReference: Cesium.HeightReference.NONE,
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         }
       });
+      if (surfaceHeight === undefined && viewer.scene.clampToHeightSupported) {
+        // Muestreo único (con reintentos mientras las teselas de la
+        // zona aún cargan: si la malla no está, el clamp devuelve el
+        // elipsoide, altura ~0). No se cancela si el efecto se
+        // repite por terrazas: se valida contra la ubicación actual
+        // antes de aplicar, y el resultado queda en caché.
+        const sample = async (attempt: number): Promise<void> => {
+          if (viewer.isDestroyed()) return;
+          try {
+            const [clamped] = await viewer.scene.clampToHeightMostDetailed([
+              Cesium.Cartesian3.fromDegrees(lng, lat, 0)
+            ]);
+            if (viewer.isDestroyed() || !clamped) return;
+            const height = Cesium.Cartographic.fromCartesian(clamped).height;
+            if (!Number.isFinite(height) || height < -50 || height > 1000) return;
+            if (Math.abs(height) < 0.5 && attempt < 6) {
+              window.setTimeout(() => void sample(attempt + 1), 1500);
+              return;
+            }
+            locationSurfaceHeightRef.current.set(key, height);
+            const current = propsRef.current.userLocation;
+            if (!current || `${current.lng.toFixed(6)},${current.lat.toFixed(6)}` !== key) return;
+            const dot = viewer.entities.getById("user-location");
+            if (dot) {
+              dot.position = new Cesium.ConstantPositionProperty(
+                Cesium.Cartesian3.fromDegrees(lng, lat, height + 0.2)
+              );
+            }
+            const halo = viewer.entities.getById("user-location-halo");
+            if (halo?.ellipse) {
+              halo.position = new Cesium.ConstantPositionProperty(
+                Cesium.Cartesian3.fromDegrees(lng, lat, height + 0.15)
+              );
+              halo.ellipse.height = new Cesium.ConstantProperty(height + 0.15);
+            }
+            markActiveRef.current?.(700);
+          } catch {
+            if (attempt < 6 && !viewer.isDestroyed()) {
+              window.setTimeout(() => void sample(attempt + 1), 1500);
+            }
+          }
+        };
+        void sample(0);
+      }
     }
     if (props.searchPin) {
       // Pin rojo estilo Google Maps, punta en las coordenadas exactas,
@@ -575,7 +643,7 @@ export default function CesiumView(props: Props) {
       });
     }
     markActiveRef.current?.(700);
-  }, [props.terraces, props.selectedTerraceId, props.userLocation, props.searchPin]);
+  }, [props.terraces, props.selectedTerraceId, props.userLocation, props.searchPin, viewerReady]);
 
   return (
     <div className="cesium-view" role="application" aria-label="Mapa fotorrealista 3D de Google vía Cesium">
