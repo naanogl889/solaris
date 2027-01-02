@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import {
@@ -30,6 +31,11 @@ import {
 import TerraceFinder, { terraceDisplayName, type TerraceResult } from "@/components/terrace-finder";
 import { GOOGLE_MAPS_KEY, fetchGoogleSuggestions, resolveGoogleSuggestion } from "@/lib/google-places";
 import { distanceMeters, formatDistance, type PlaceSuggestion } from "@/lib/place-search";
+import { CESIUM_ION_TOKEN, CESIUM_SIGNUP_URL, hasCesiumToken } from "@/lib/cesium-config";
+import type { CesiumFocus } from "@/components/cesium-view";
+
+// Carga diferida: Cesium solo se descarga si la vista fotorrealista se activa.
+const CesiumView = dynamic(() => import("@/components/cesium-view"), { ssr: false });
 
 const SEVILLE = { lng: -5.9915, lat: 37.3886 };
 const EMPTY_GEOJSON: FeatureCollection = EMPTY_FEATURES;
@@ -301,6 +307,21 @@ export default function SolarisExperience() {
   const [terraceSearchSignal, setTerraceSearchSignal] = useState(0);
   // Centro visible del mapa: la búsqueda de terrazas es «en esta zona».
   const [mapCenter, setMapCenter] = useState(SEVILLE);
+  // Vista fotorrealista Cesium/Google: mapa principal con token; MapLibre
+  // queda como sustituto (interruptor o automático si falta/falla).
+  const [photoreal, setPhotoreal] = useState(() => hasCesiumToken());
+  const [photorealNotice, setPhotorealNotice] = useState("");
+  const [cesiumFocus, setCesiumFocus] = useState<CesiumFocus>({ ...SEVILLE, key: 0 });
+  const focusCesium = (lng: number, lat: number) =>
+    setCesiumFocus((current) => ({ lng, lat, key: current.key + 1 }));
+  const togglePhotoreal = () => {
+    if (!photoreal && !hasCesiumToken()) {
+      setPhotorealNotice("Falta tu token gratuito de Cesium ion para la vista fotorrealista. Mientras tanto manda el mapa sustituto.");
+      return;
+    }
+    setPhotorealNotice("");
+    setPhotoreal((value) => !value);
+  };
   const autoLocateDoneRef = useRef(false);
 
   const selectedDateTime = useMemo(() => dateTimeInMadrid(date, time), [date, time]);
@@ -887,6 +908,7 @@ export default function SolarisExperience() {
   const goToPlace = (lat: number, lng: number, name: string) => {
     if (!mapRef.current) { setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos."); return; }
     mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
+    focusCesium(lng, lat);
     setPlaceName(name);
     setSelectedLocation({ lat, lng });
     setSelectedPoint({ lng, lat });
@@ -1012,6 +1034,7 @@ export default function SolarisExperience() {
         const inSpain = lng >= -18.5 && lng <= 4.5 && lat >= 27.5 && lat <= 44.5;
         setPlaceName(inSpain ? "Tu ubicación" : "Tu ubicación");
         setSelectedLocation({ lat, lng });
+        focusCesium(lng, lat);
         setSelectedPoint(null);
         clearTerraces();
         setMobilePanelOpen(false);
@@ -1055,6 +1078,7 @@ export default function SolarisExperience() {
 
   const returnToSeville = () => {
     mapRef.current?.flyTo({ center: [SEVILLE.lng, SEVILLE.lat], zoom: 16.2, pitch: 48, bearing: 0, duration: 1200 });
+    focusCesium(SEVILLE.lng, SEVILLE.lat);
     setPlaceName("Sevilla, España");
     setSelectedLocation(SEVILLE);
     setSelectedPoint(null);
@@ -1354,6 +1378,7 @@ export default function SolarisExperience() {
                 pitch: 48,
                 duration: 900
               });
+              focusCesium(result.longitude, result.latitude);
               setMobilePanelOpen(false);
             }}
           />
@@ -1405,9 +1430,28 @@ export default function SolarisExperience() {
             role="application"
             aria-label="Mapa 3D interactivo. Usa el ratón o los controles de navegación para explorar y selecciona un punto para comprobar la sombra estimada."
           />
-          <div className="map-lighting" style={{ opacity: solarVisual.darkness }} aria-hidden="true" />
-          <div className="map-daylight" style={{ opacity: solarVisual.sunlight }} aria-hidden="true" />
-          <div className="map-golden-hour" style={{ opacity: solarVisual.warmth }} aria-hidden="true" />
+          {photoreal && hasCesiumToken() && (
+            <CesiumView
+              token={CESIUM_ION_TOKEN}
+              focus={cesiumFocus}
+              dateTime={selectedDateTime}
+              terraces={terraceMapResults}
+              selectedTerraceId={selectedTerraceId}
+              userLocation={userLocation}
+              onCenterChange={(center) => setMapCenter((current) =>
+                Math.hypot(center.lng - current.lng, center.lat - current.lat) > 0.0004 ? center : current)}
+              onTerraceTap={(result) => {
+                setSelectedTerraceId(result.id);
+                setTerracePopup({ id: result.id, name: terraceDisplayName(result), sunUntil: result.sunUntil ?? "", lng: result.longitude, lat: result.latitude });
+                setMobilePanelOpen(false);
+              }}
+              onSelectPoint={(point) => { setSelectedPoint(point); setMobilePanelOpen(true); }}
+              onError={(message) => { setPhotoreal(false); setPhotorealNotice(message); }}
+            />
+          )}
+          {!photoreal && <div className="map-lighting" style={{ opacity: solarVisual.darkness }} aria-hidden="true" />}
+          {!photoreal && <div className="map-daylight" style={{ opacity: solarVisual.sunlight }} aria-hidden="true" />}
+          {!photoreal && <div className="map-golden-hour" style={{ opacity: solarVisual.warmth }} aria-hidden="true" />}
           <div className="map-top-label" title={placeName}>
             <IconMapPin /><strong>{placeName}</strong>
           </div>
@@ -1433,6 +1477,10 @@ export default function SolarisExperience() {
             {isFullscreen || pseudoFullscreen ? <IconMinimize /> : <IconMaximize />}
           </button>
           <div id="solaris-layers" className={layersOpen ? "map-layer-toolbar glass-panel is-open" : "map-layer-toolbar glass-panel"} aria-label="Capas del mapa">
+            <button type="button" className={photoreal ? "map-layer-switch is-active" : "map-layer-switch"} aria-pressed={photoreal}
+              onClick={togglePhotoreal} title="Mapa principal fotorrealista de Google vía Cesium ion (gratis con tu token)">
+              <span>Vista fotorrealista</span><span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+            </button>
             {([
               ["Edificios 3D", showBuildings, setShowBuildings], ["Sombras", showShadows, setShowShadows],
             ] as Array<[string, boolean, ((fn: (v: boolean) => boolean) => void) | null]>).map(([label, active, setter]) => (
@@ -1469,7 +1517,13 @@ export default function SolarisExperience() {
               <a href={"https://www.google.com/maps/search/?api=1&query=" + terracePopup.lat + "%2C" + terracePopup.lng} target="_blank" rel="noreferrer">Abrir en Google Maps <IconArrowUpRight /></a>
             </div>
           )}
-          <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap</div>
+          {photorealNotice && (
+            <div className="photoreal-notice glass-panel" role="status">
+              <span>{photorealNotice} <a href={CESIUM_SIGNUP_URL} target="_blank" rel="noreferrer">Crear cuenta gratis en Cesium ion</a></span>
+              <button type="button" aria-label="Cerrar aviso" onClick={() => setPhotorealNotice("")}><IconX /></button>
+            </div>
+          )}
+          <div className="map-credit">{photoreal ? "Cesium · Google Maps" : "© OpenFreeMap · © OpenMapTiles · © OpenStreetMap"}</div>
         </div>
       </section>
 

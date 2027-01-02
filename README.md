@@ -4,6 +4,15 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 ## Estado actual
 
+**Fase 0.4.4 — Vista fotorrealista Cesium/Google como mapa principal (2027-01-02).**
+
+Javier vio Solana (CesiumJS + Google Photorealistic 3D Tiles) y pidió ese mapa como principal, con el actual de sustituto, sin pagar:
+
+- **Mapa principal fotorrealista**: con token de Cesium ion, al abrir manda la malla 3D real de Google (edificios, tejados y árboles con foto) servida por Cesium ion, con sombras reales según la fecha y hora elegidas (reloj y sol de Cesium), cielo/atmósfera, marcadores de terrazas, marcador de ubicación, toque para comprobar punto y controles táctiles. Interruptor «Vista fotorrealista» en Capas para volver al sustituto cuando quiera.
+- **Sustituto automático**: sin token, si la carga falla o si se agota la cuota gratuita, Solaris se queda con el mapa MapLibre/OpenStreetMap de siempre y muestra un aviso claro; nada se rompe. Cesium se carga de forma diferida: sin activar la vista ni se descarga.
+- **Activarlo (único paso de Javier, gratis)**: 1) cuenta Community en https://cesium.com/ion/ (uso personal no comercial; incluye Google Photorealistic 3D Tiles con 1.000 sesiones/mes, cada sesión ≈ 3 h de navegación); 2) en Access Tokens crear un token y restringirlo al dominio de Vercel; 3) en Vercel → Settings → Environment Variables añadir `NEXT_PUBLIC_CESIUM_ION_TOKEN` con ese token y redeploy. Detalle en `.env.example` y `lib/cesium-config.ts`.
+- Rendimiento móvil: resolución limitada, sombras 1024 en móvil, render solo cuando algo cambia (`requestRenderMode`) y error de pantalla de la malla algo mayor en móvil. Atribución Cesium/Google visible en la vista.
+
 **Fase 0.4.3 — Buscador de terrazas al sol restaurado (2027-01-02).**
 
 A petición de Javier se restaura, sobre la interfaz simplificada de la Fase 0.4.2 y sin pisarla, la función anterior de buscar terrazas al sol que vivía en el commit `a3c1b41` de la rama `origin/ai/shadow-height-quality-2026-12-28` (151 commits por delante de la base común `f5e4b59`; de esa rama se porta lo enumerado abajo, no su interfaz antigua completa):

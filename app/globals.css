@@ -1935,3 +1935,14 @@ h1 em { color: #8b693f; }
 .suggestion-distance { color: #86623a; font-size: 11px; font-weight: 600; flex: 0 0 auto; }
 .suggestions-attribution { padding: 6px 9px 2px; color: #98a29a; font-size: 9px; letter-spacing: .04em; }
 .search-status { margin: 8px 2px 0; color: #7a5a33; font-size: 11px; line-height: 1.45; }
+
+/* Vista fotorrealista Cesium/Google (mapa principal con token) */
+.cesium-view { position: absolute; inset: 0; z-index: 1; }
+.cesium-canvas, .cesium-canvas .cesium-widget, .cesium-canvas canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.cesium-credit { position: absolute; left: 8px; bottom: 52px; z-index: 3; max-width: 62%; font-size: 9px; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px rgba(0,0,0,.7); pointer-events: none; }
+.cesium-credit a { color: inherit; pointer-events: auto; }
+.cesium-view .cesium-credit-textContainer { display: inline; }
+.photoreal-notice { position: absolute; z-index: 7; left: 10px; right: 10px; bottom: 96px; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; }
+.photoreal-notice a { color: #ffd98a; font-weight: 600; }
+.photoreal-notice button { margin-left: auto; background: transparent; border: 0; color: inherit; cursor: pointer; padding: 2px; }
+@media (min-width: 761px) { .photoreal-notice { left: auto; right: 14px; width: 380px; bottom: 110px; } .cesium-credit { bottom: 64px; } }
