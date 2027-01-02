@@ -1503,6 +1503,7 @@ export default function SolarisExperience() {
               selectedTerraceId={selectedTerraceId}
               userLocation={userLocation}
               lighting={solarVisual}
+              showShadows={showShadows}
               searchPin={searchPin}
               onSearchPinTap={() => { setSearchPinCardOpen(true); setTerracePopup(null); }}
               onCenterChange={(center) => setMapCenter((current) =>

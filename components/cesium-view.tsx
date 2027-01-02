@@ -16,15 +16,19 @@
  * resolución al tocar redimensionaba el canvas y daba un tirón), luz
  * día/noche en shader de postproceso, bucle de render que se duerme en
  * reposo y alejamiento hasta ver el globo. Fase 0.4.12 (tirones en
- * el iPhone de Javier): en móvil sin sombras dinámicas (la malla ya
- * las trae cocidas y el shadow map la dibujaba dos veces), sin HDR
+ * el iPhone de Javier): sin HDR
  * ni MSAA, resolución 1, brújula imperativa sin re-render React por
  * frame, y teselas progresivas sin saltar niveles ni cancelar
- * peticiones al mover (eso era el popping al parar).
+ * peticiones al mover (eso era el popping al parar). La 0.4.12
+ * apagó además las sombras dinámicas en móvil y eso rompió la
+ * función principal (las sombras dejaron de moverse al cambiar la
+ * hora, Javier 2027-01-02): vuelven activas pero baratas
+ * (lib/cesium-shadows).
  */
 import { useEffect, useRef, useState } from "react";
 import type * as CesiumType from "cesium";
 import { CESIUM_BASE_URL } from "@/lib/cesium-config";
+import { cesiumShadowSettings, shadowsVisibleAtDarkness } from "@/lib/cesium-shadows";
 import { attachCesiumGestures } from "@/lib/cesium-gestures";
 import { terraceDisplayName, type TerraceResult } from "@/components/terrace-finder";
 
@@ -45,7 +49,7 @@ function applyLighting(
   Cesium: typeof CesiumType,
   stage: CesiumType.PostProcessStage | null,
   lighting: Lighting,
-  shadowsAllowed = true
+  shadowsOn = true
 ) {
   const darkness = Math.max(0, Math.min(1, lighting.darkness));
   const warmth = Math.max(0, Math.min(1, lighting.warmth * 4));
@@ -67,12 +71,12 @@ function applyLighting(
   );
   if (viewer.scene.sun) viewer.scene.sun.show = darkness < 0.75;
   if (viewer.scene.moon) viewer.scene.moon.show = darkness >= 0.55;
-  // De noche las sombras no se ven: apagarlas ahorra un pase entero.
-  // En móvil las sombras dinámicas están apagadas del todo (Fase
-  // 0.4.12): la malla de Google ya trae las sombras cocidas en su
-  // textura y el shadow map obligaba a dibujar la malla dos veces
-  // por frame, la causa principal de los tirones en el iPhone.
-  viewer.shadows = shadowsAllowed && darkness < 0.6;
+  // Sombras dinámicas siempre de día, también en móvil: son la
+  // función principal y deben seguir al reloj (hora/fecha). De
+  // noche no se ven y apagarlas ahorra un pase entero. El coste en
+  // móvil se contiene con el shadow map barato de cesium-shadows,
+  // no apagándolas (eso las dejó fijas, regresión 0.4.12).
+  viewer.shadows = shadowsOn && shadowsVisibleAtDarkness(darkness);
 }
 
 const LIGHTING_SHADER = `
@@ -137,6 +141,8 @@ type Props = {
   userLocation: { lng: number; lat: number; accuracy?: number } | null;
   /** Banda solar del padre: oscuridad y calidez según elevación del sol. */
   lighting: { darkness: number; warmth: number; sunlight: number };
+  /** Interruptor «Sombras» de capas: también manda en Cesium. */
+  showShadows: boolean;
   searchPin: { name: string; lng: number; lat: number } | null;
   onSearchPinTap: () => void;
   onCenterChange: (center: { lng: number; lat: number }) => void;
@@ -211,7 +217,7 @@ export default function CesiumView(props: Props) {
           fullscreenButton: false,
           infoBox: false,
           selectionIndicator: false,
-          shadows: !mobile,
+          shadows: true,
           contextOptions: {
             // MSAA a pantalla completa es carísimo en la GPU del
             // iPhone; sin él y a resolución 1 el mapa va fluido.
@@ -252,9 +258,10 @@ export default function CesiumView(props: Props) {
         viewer.scene.fog.enabled = true;
         // Sombras baratas en móvil: sin suavizado PCF (carísimo) y
         // alcance corto; el aspecto apenas cambia a escala de calle.
-        viewer.scene.shadowMap.softShadows = !mobile;
-        viewer.scene.shadowMap.size = 2048;
-        viewer.scene.shadowMap.maximumDistance = 2500;
+        const shadowSettings = cesiumShadowSettings(mobile);
+        viewer.scene.shadowMap.softShadows = shadowSettings.softShadows;
+        viewer.scene.shadowMap.size = shadowSettings.size;
+        viewer.scene.shadowMap.maximumDistance = shadowSettings.maximumDistance;
         if (mobile) viewer.scene.postProcessStages.fxaa.enabled = false;
         // HDR + exposición + shader: oscurece la malla de noche (su
         // textura no responde a la luz de la escena).
@@ -269,7 +276,7 @@ export default function CesiumView(props: Props) {
         lightingStageRef.current = lightingStage;
         viewer.clock.shouldAnimate = false;
         viewer.clock.currentTime = Cesium.JulianDate.fromDate(propsRef.current.dateTime);
-        applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting, !mobile);
+        applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting, propsRef.current.showShadows);
         // Movilidad tipo Google Maps: un dedo desplaza el mapa (paneo
         // propio), pinza propia con zoom proporcional a la distancia
         // entre dedos, dos dedos giran e inclinan, doble toque acerca.
@@ -333,7 +340,7 @@ export default function CesiumView(props: Props) {
           if (tileset) tileset.show = mode !== "globe";
           viewer.scene.fog.enabled = mode === "street";
           if (mode !== "street") viewer.shadows = false;
-          else applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting, !mobile);
+          else applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting, propsRef.current.showShadows);
           markActive(1200);
         };
         let lastCameraCheck = 0;
@@ -407,10 +414,10 @@ export default function CesiumView(props: Props) {
         // Malla fotorrealista de Google vía Cesium ion.
         tileset = await Cesium.createGooglePhotorealistic3DTileset();
         if (disposed) return;
-        // Sin sombras dinámicas en móvil (ver applyLighting): la malla
-        // se dibuja una sola vez por frame.
-        tileset.shadows = mobile ? Cesium.ShadowMode.DISABLED : Cesium.ShadowMode.ENABLED;
-        // El presupuesto ahorrado en sombras/HDR/resolución se gasta
+        // La malla proyecta y recibe sombras dinámicas también en
+        // móvil (si no, no se mueven al cambiar la hora).
+        tileset.shadows = Cesium.ShadowMode.ENABLED;
+        // El presupuesto ahorrado en HDR/resolución se gasta
         // en detalle: SSE 20 en vez de 32 (antes la malla se veía
         // tosca y el detalle saltaba de golpe al parar).
         tileset.maximumScreenSpaceError = mobile ? 20 : 16;
@@ -477,9 +484,9 @@ export default function CesiumView(props: Props) {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) return;
-    applyLighting(viewer, Cesium, lightingStageRef.current, props.lighting, window.innerWidth > 760);
+    applyLighting(viewer, Cesium, lightingStageRef.current, props.lighting, props.showShadows);
     markActiveRef.current?.(700);
-  }, [props.lighting]);
+  }, [props.lighting, props.showShadows]);
 
   // Búsqueda, ubicación o terraza elegida → vuelo de cámara.
   useEffect(() => {
