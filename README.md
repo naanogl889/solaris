@@ -4,6 +4,27 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 ## Estado actual
 
+**Fase 0.4.3 — Buscador de terrazas al sol restaurado (2027-01-02).**
+
+A petición de Javier se restaura, sobre la interfaz simplificada de la Fase 0.4.2 y sin pisarla, la función anterior de buscar terrazas al sol que vivía en el commit `a3c1b41` de la rama `origin/ai/shadow-height-quality-2026-12-28` (151 commits por delante de la base común `f5e4b59`; de esa rama se porta lo enumerado abajo, no su interfaz antigua completa):
+
+- **Terrazas protagonista en el panel**: tras ubicación (01) y fecha/hora (02), la sección 03 «Encuentra una terraza» (`components/terrace-finder.tsx` + `POST /api/terraces`) busca bares/cafeterías/restaurantes con mesas exteriores por sol, sombra o cualquiera, radio 500 m–2 km y momento «ahora» o el día/hora del visor, centrada en la zona visible del mapa. Debajo, pequeño, queda el comprobador 04 «¿Da el sol aquí?». Al obtener resultados el panel móvil se cierra, aparecen marcadores en el mapa (source/layer `solaris-terraces` / `solaris-terraces-points`) y un toast breve explica los puntos amarillos; tocar un marcador abre un popup con nombre, «sol hasta las…» y enlace a Google Maps **por coordenadas exactas** (`query=lat%2Clng`, nunca búsqueda por nombre). Iconos SVG propios también aquí (sin emojis en toast/popup/lista).
+- **Barra de hora finita a todo el ancho**: una sola fila baja sobre el mapa, hora pequeña, slider protagonista y botón de play diminuto a su derecha (objetivo táctil de 40 px aunque se vea fino), para tapar el mínimo mapa posible.
+- **Datos y modelo restaurados**: `public/venues-sevilla.json` (2.541 locales OSM de Sevilla, catálogo local restaurado; la API consulta Overpass en vivo), `lib/terrace-search.ts` y su test, y la documentación en [docs/busqueda-terrazas-sol-sombra.md](docs/busqueda-terrazas-sol-sombra.md) y [docs/validation-geografica-2026-12-29.md](docs/validation-geografica-2026-12-29.md).
+- **LiDAR NPC02 restaurado**: rutas `/api/lidar/analyse` y `/api/lidar/check-point`, `lib/lidar-cog.ts` (dependencia `geotiff` 3.0.5) y `lib/lidar-coverage.ts`, scripts en `scripts/lidar/` (procesador PNOA, plantilla y validador de observaciones) y `tests/lidar-coverage.test.ts`. Sin manifiesto COG configurado (`PNOA_LIDAR_MANIFEST_URL`, ver `.env.example`), terrazas y análisis usan el respaldo de edificios OpenStreetMap; el detalle de integración está en la sección «Integrar PNOA-LiDAR» de este README y en [docs/data-and-accuracy.md](docs/data-and-accuracy.md).
+- **Mejoras de librería y buscador de lugares**: versiones de `a3c1b41` de `lib/area-analysis.ts`, `lib/building-heights.ts`, `lib/elevation.ts`, `lib/openfreemap-buildings.ts` y `lib/solar.ts` con sus tests, y geocodificador ampliado en `/api/geocode` (Photon + Overpass, categorías tipo «cafés en Triana», ordenación por cercanía). Ese geocodificador **no usa ninguna clave de Google**, así que no se añade `NEXT_PUBLIC_GOOGLE_MAPS_DEMO_KEY` a `.env.example`: el autocompletado Google Places de la rama antigua no se restaura.
+- **PWA restaurada**: `public/manifest.webmanifest`, `public/icon.svg`, iconos generados (`app/icon.tsx`, `app/apple-icon.tsx`, rutas `icon-192`, `icon-192-v2`, `icon-512-v2`, `apple-touch-icon-v2` con `components/solaris-icon-art.tsx`) fusionados en `app/layout.tsx` manteniendo `viewport-fit=cover` y las fuentes actuales.
+- **Calidad**: workflow `.github/workflows/quality.yml` (typecheck, tests, build y `py_compile` de los scripts LiDAR).
+- Se mantiene todo lo de la Fase 0.4.2: pantalla completa, etiqueta de ubicación pequeña, capas solo Edificios 3D/Sombras, atribución mínima sin recuadro y sin secciones Posición solar/Analizar zona/Sol directo/Lectura.
+
+**Fase 0.4.2 — Interfaz simplificada a petición de Javier (2027-01-02).**
+
+- Botón pequeño de pantalla completa del mapa (Fullscreen API; en iPhone Safari, donde no se permite fullscreen de elementos, modo a pantalla completa propio con salida por el mismo botón).
+- Etiqueta de ubicación mínima tipo pastilla, barra de hora inferior más compacta y atribución de datos diminuta sin recuadro en una esquina (sigue visible: es obligatoria por la licencia ODbL de OpenStreetMap).
+- Capas reducidas a lo esencial: Edificios 3D y Sombras. Retiradas Columnas de sol (deck.gl), Hexágonos H3, Puntos (Supercluster), Relieve IGN y LiDAR, junto con sus librerías y el dibujo de zona (Terra Draw/Turf); las dependencias vuelven a ser solo MapLibre, Next, React y SunCalc.
+- Panel inferior en orden: ubicación y fecha/hora primero y debajo «¿Da el sol aquí?» — tocar el mapa comprueba si ese punto recibe sol o está en sombra. Retiradas las secciones Posición solar, Analizar una zona, Sol directo estimado y Lectura del mapa.
+- Iconos SVG propios de trazo fino en lugar de emoticonos/glifos.
+
 **Fase 0.4.1 — Optimización móvil auditada en emulación táctil (iPhone, Android y landscape).**
 
 - Al abrir, Solaris pide la ubicación del teléfono/navegador y centra el mapa ahí con marcador de posición, como hacía antes; botón «mi ubicación» (◎) para recentrar. Si se deniega el permiso o falla, el mapa se queda en Sevilla sin mensajes molestos (solo se avisa si se pulsa el botón). La posición solo se usa en el cliente y no se envía ni se guarda en ningún servidor. Fuera de España el sol y las sombras OSM funcionan con esas coordenadas; relieve y LiDAR del IGN solo cubren España.
@@ -89,14 +110,15 @@ npm run build
 - Next.js 16 + React + TypeScript.
 - MapLibre GL JS para el visor cartográfico 3D.
 - SunCalc para la posición solar.
-- OpenStreetMap / Overpass para huellas y atributos de edificios.
-- Nominatim para geocodificación.
+- OpenStreetMap / Overpass para huellas, atributos de edificios y terrazas con mesas exteriores.
+- Photon (OpenStreetMap) + Overpass para búsqueda de lugares y categorías en `/api/geocode`, sin claves.
+- GeoTIFF (`geotiff`) para leer ventanas de COG PNOA-LiDAR NPC02 en el servidor.
+- PWA: manifest e iconos propios generados con `next/og`.
 - CSS propio para el sistema visual.
-- Terra Draw (+ adaptador MapLibre) para dibujar la zona con círculo; Turf para geometría (área, centroide, distancias).
-- deck.gl (@deck.gl/maplibre + layers) para columnas de calor de horas de sol; h3-js para hexágonos; Supercluster para agrupar puntos.
+- Retiradas en la Fase 0.4.2 a petición de Javier: Terra Draw, Turf, deck.gl, h3-js y Supercluster (capas de calor/hexágonos/puntos y dibujo de zona fuera de la interfaz).
 - No incorporados: react-map-gl (ya se usa MapLibre directo) y ngraph.path (Solaris no calcula rutas). PMTiles y Overture Maps quedan para la fase LiDAR: PMTiles servirá las teselas propias de sombras/terreno sin servidor cuando se procese el PNOA, y Overture puede mejorar alturas donde OSM no tiene etiqueta, revisando antes la licencia y atribución de cada conjunto de datos.
 
-Las consultas a Overpass y Nominatim se realizan a través de rutas del servidor Next.js en `/api/buildings` y `/api/geocode`. Las consultas de edificios validan el tamaño del área y utilizan caché.
+Las consultas a Overpass y Photon se realizan a través de rutas del servidor Next.js en `/api/buildings`, `/api/geocode` y `/api/terraces`; el análisis LiDAR de alta resolución se sirve desde `/api/lidar/analyse` y la comprobación de campo desde `/api/lidar/check-point` (ambas requieren `PNOA_LIDAR_MANIFEST_URL`; sin él, respaldo OSM). Las consultas de edificios validan el tamaño del área y utilizan caché.
 
 ## Próximas fases
 
@@ -105,8 +127,31 @@ La tercera cobertura PNOA-LiDAR (2022–2025) ya publica Andalucía con clasific
 1. Validar orientación solar y sombras en ubicaciones de Sevilla.
 2. Incorporar geometría de edificios y alturas verificadas.
 3. Procesar PNOA LiDAR y terreno para sombras mediante oclusión geométrica.
-4. Añadir catálogo de terrazas y estimación de superficie/mesas con sol.
+4. ~~Añadir catálogo de terrazas~~ Hecho en la Fase 0.4.3 (buscador de terrazas al sol restaurado); queda refinar la estimación de superficie/mesas con sol y validar «sol hasta» en campo.
 5. Escalar cobertura y optimizar rendimiento.
+
+## Integrar PNOA-LiDAR tercera cobertura NPC02 (50 cm)
+
+El código no descarga LAZ automáticamente ni incluye datos PNOA. Primero hay que descargar del [catálogo oficial CNIG — LiDAR 3.ª cobertura](https://centrodedescargas.cnig.es/CentroDescargas/catalogo.do?Serie=LIDA3) los bloques de Andalucía cuya ficha indique NPC02. No mezcles LAZ NPC01 con NPC02: el manifiesto los rechaza si se etiquetan incorrectamente, pero la selección del fichero y su clasificación debe comprobarse en el catálogo.
+
+El procesador requiere PDAL con `readers.las`, `filters.range`, `writers.gdal`, y GDAL con el driver COG. Para cada LAZ NPC02:
+
+```bash
+python3 scripts/lidar/process-pnoa-lidar.py /ruta/al/bloque-NPC02.laz \
+  --classification NPC02 \
+  --output-dir ./lidar-sevilla \
+  --public-base-url https://TU-CDN/solaris/lidar/sevilla \
+  --tile-id SEVILLA-0001
+```
+
+El comando genera cuatro COG alineados a 0,5 m: `dtm` (clase suelo), `buildings` (edificios y estructuras), `vegetation` (clases de vegetación) y `coverage` (máscara de retornos válidos). También guarda el SHA-256 del LAZ fuente y actualiza `manifest.json`. Repite el proceso con cada bloque NPC02 que quieras publicar; conserva todos los COG y el manifiesto en el mismo bucket/CDN HTTPS. No subas el LAZ original a la web pública.
+
+En el servidor (`.env.local` o variables de Vercel) configura:
+
+- `PNOA_LIDAR_MANIFEST_URL`: URL HTTPS pública de `manifest.json`.
+- `PNOA_LIDAR_ALLOWED_HOSTS` (opcional): lista separada por comas de los hosts HTTPS donde estén alojados el manifiesto y los COG. Si se omite, sólo se aceptan COG en el mismo host del manifiesto.
+
+El servidor selecciona los tiles que intersectan el área y lee por rangos únicamente las ventanas solicitadas. Sin manifiesto, sin tile para el área o con cobertura parcial, mantiene el respaldo OpenStreetMap (y el LiDAR de 5 m donde aplique) y no muestra el dato NPC02 como disponible. Las observaciones de campo se validan con `scripts/lidar/validate-observations.py` y la plantilla `scripts/lidar/observations-template.csv`; ver [docs/validation-geografica-2026-12-29.md](docs/validation-geografica-2026-12-29.md).
 
 ## Datos y atribución
 

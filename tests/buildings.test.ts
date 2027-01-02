@@ -87,10 +87,11 @@ describe("OpenFreeMap vector layer configuration", () => {
 
   it("uses a neutral base colour, vertical gradient and restrained ambient occlusion", () => {
     const paint = OPENFREEMAP_BUILDING_LAYER.paint;
-    assert.equal(paint["fill-extrusion-opacity"], 0.94);
+    assert.equal(paint["fill-extrusion-opacity"], 1);
     assert.equal(paint["fill-extrusion-vertical-gradient"], true);
-    assert.equal(paint["fill-extrusion-ambient-occlusion-wall-intensity"], 0.24);
-    assert.deepEqual(paint["fill-extrusion-color"], ["coalesce", ["get", "colour"], "#d7d4cb"]);
+    assert.equal(paint["fill-extrusion-ambient-occlusion-wall-intensity"], 0.35);
+    assert.equal(paint["fill-extrusion-color"][0], "coalesce");
+    assert.equal(paint["fill-extrusion-roof-color"][0], "coalesce");
   });
 });
 

@@ -13,8 +13,6 @@ import {
   OPENFREEMAP_2D_BUILDING_MAX_ZOOM,
   getOpenFreeMapBuildingMetrics
 } from "@/lib/openfreemap-buildings";
-import { analyseAreaSunExposure, getAreaBounds, type AreaExposureSurface } from "@/lib/area-analysis";
-import type { ElevationGrid } from "@/lib/elevation";
 import { getShadowFetchReachMeters, MAX_MAP_SHADOW_DISTANCE_METERS, parseOsmBuildingHeights } from "@/lib/building-heights";
 import {
   EMPTY_FEATURES,
@@ -29,10 +27,29 @@ import {
   type BuildingFeature,
   type FeatureCollection
 } from "@/lib/solar";
-import { drawnAreaStats } from "@/lib/area-stats";
+import TerraceFinder, { type TerraceResult } from "@/components/terrace-finder";
 
 const SEVILLE = { lng: -5.9915, lat: 37.3886 };
 const EMPTY_GEOJSON: FeatureCollection = EMPTY_FEATURES;
+
+/** Iconos SVG propios, trazo fino estilo Lucide: sin emojis ni dependencia extra. */
+function Icon({ path, size = 18 }: { path: React.ReactNode; size?: number }) {
+  return (<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{path}</svg>);
+}
+const IconSearch = () => <Icon path={<><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></>} />;
+const IconArrowUpRight = () => <Icon size={17} path={<><path d="M7 17 17 7" /><path d="M8 7h9v9" /></>} />;
+const IconMapPin = () => <Icon size={16} path={<><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="3" /></>} />;
+const IconCalendar = () => <Icon size={17} path={<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>} />;
+const IconPlay = () => <Icon size={16} path={<polygon points="6 3 20 12 6 21 6 3" fill="currentColor" stroke="none" />} />;
+const IconPause = () => <Icon size={16} path={<><rect x="5" y="4" width="4.5" height="16" rx="1" fill="currentColor" stroke="none" /><rect x="14.5" y="4" width="4.5" height="16" rx="1" fill="currentColor" stroke="none" /></>} />;
+const IconLayers = () => <Icon size={17} path={<><path d="m12 2 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5" /><path d="m3 17 9 5 9-5" /></>} />;
+const IconLocate = () => <Icon size={20} path={<><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>} />;
+const IconMaximize = () => <Icon size={17} path={<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />} />;
+const IconMinimize = () => <Icon size={17} path={<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />} />;
+const IconSun = () => <Icon size={15} path={<><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>} />;
+const IconMoon = () => <Icon size={15} path={<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z" />} />;
+const IconX = () => <Icon size={16} path={<path d="M18 6 6 18M6 6l12 12" />} />;
+const IconChevron = ({ up }: { up: boolean }) => <Icon size={18} path={<path d={up ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />} />;
 
 function minutesFromClock(value: string): number {
   const parts = value.split(":").map(Number);
@@ -251,60 +268,33 @@ export default function SolarisExperience() {
   const [placeName, setPlaceName] = useState("Sevilla, España");
   const [selectedLocation, setSelectedLocation] = useState(SEVILLE);
   const [dataUpdated, setDataUpdated] = useState(false);
-  const [shadowComponentCount, setShadowComponentCount] = useState(0);
   const [selectedPoint, setSelectedPoint] = useState<{ lng: number; lat: number } | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
-  const [drawingArea, setDrawingArea] = useState(false);
-  const drawingAreaRef = useRef(false);
-  const [areaVertices, setAreaVertices] = useState<number[][]>([]);
-  const areaVerticesRef = useRef<number[][]>([]);
-  areaVerticesRef.current = areaVertices;
-  const [areaReport, setAreaReport] = useState<ReturnType<typeof analyseAreaSunExposure> | null>(null);
-  const [areaStatus, setAreaStatus] = useState("");
-  const [areaSourceLabel, setAreaSourceLabel] = useState("");
-  const [analysingArea, setAnalysingArea] = useState(false);
-  const areaAnalysisRevisionRef = useRef(0);
-  const [terrainOverlay, setTerrainOverlay] = useState(false);
-  const [lidarOverlay, setLidarOverlay] = useState(false);
-  const deckOverlayRef = useRef<{ setProps: (props: Record<string, unknown>) => void } | null>(null);
-  const terraDrawRef = useRef<{ stop: () => void; setMode: (mode: string) => void } | null>(null);
-  const [showHeat, setShowHeat] = useState(false);
-  const [showHex, setShowHex] = useState(false);
-  const [showClusters, setShowClusters] = useState(false);
   const [showShadows, setShowShadows] = useState(true);
   const [showBuildings, setShowBuildings] = useState(true);
   const showBuildingsRef = useRef(true);
   showBuildingsRef.current = showBuildings;
   const [layersOpen, setLayersOpen] = useState(false);
+  const mapPanelRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const pointCardRef = useRef<HTMLDivElement | null>(null);
-  const areaCardRef = useRef<HTMLDivElement | null>(null);
   const sheetTouchYRef = useRef<number | null>(null);
-  const circleCustomRef = useRef(false);
-  const [circleMode, setCircleMode] = useState(false);
   const [mapReady, setMapReady] = useState(0);
   const [userLocation, setUserLocation] = useState<{ lng: number; lat: number; accuracy: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateRequest, setLocateRequest] = useState(0);
+  // Buscador de terrazas al sol (restaurado de a3c1b41): resultados como
+  // marcadores en el mapa, popup con «sol hasta» y toast al cerrar el panel.
+  const [terraceMapResults, setTerraceMapResults] = useState<TerraceResult[]>([]);
+  const [selectedTerraceId, setSelectedTerraceId] = useState<string | null>(null);
+  const [terraceToast, setTerraceToast] = useState(false);
+  const [terracePopup, setTerracePopup] = useState<{ name: string; sunUntil: string; lng: number; lat: number } | null>(null);
+  const terraceToastTimerRef = useRef<number | null>(null);
+  const [terraceSearchSignal, setTerraceSearchSignal] = useState(0);
+  // Centro visible del mapa: la búsqueda de terrazas es «en esta zona».
+  const [mapCenter, setMapCenter] = useState(SEVILLE);
   const autoLocateDoneRef = useRef(false);
-  const layerStateRef = useRef({ heat: false, hex: false, clusters: false });
-  layerStateRef.current = { heat: showHeat, hex: showHex, clusters: showClusters };
-  const terrainOverlayRef = useRef(false);
-  const lidarOverlayRef = useRef(false);
-  drawingAreaRef.current = drawingArea;
-  terrainOverlayRef.current = terrainOverlay;
-  lidarOverlayRef.current = lidarOverlay;
-
-  const heightQuality = useMemo(
-    () => buildings.reduce(
-      (counts, building) => {
-        const source = building.properties.heightSource || "default";
-        counts[source] += 1;
-        return counts;
-      },
-      { tag: 0, levels: 0, vector: 0, default: 0 }
-    ),
-    [buildings]
-  );
 
   const selectedDateTime = useMemo(() => dateTimeInMadrid(date, time), [date, time]);
   const solar = useMemo(
@@ -313,10 +303,8 @@ export default function SolarisExperience() {
   );
   const daylight = solar.elevation > 0;
   const solarPhase = solar.elevation <= -6 ? "night" : solar.elevation <= 0 ? "twilight" : "day";
-  const solarPhaseLabel = solarPhase === "night" ? "NOCHE" : solarPhase === "twilight" ? "CREPÚSCULO" : "DÍA";
   solarRef.current = solar;
   const solarVisual = useMemo(() => getSolarVisualState(solar), [solar]);
-  const lightPercent = Math.round(solarVisual.intensity * 100);
   const selectedPointShade = useMemo(() => {
     if (!selectedPoint) return null;
     if (solar.elevation <= -6) return { title: "Noche", detail: "El Sol está bajo el horizonte y no hay luz solar directa." };
@@ -328,8 +316,8 @@ export default function SolarisExperience() {
       return { title: "Dentro de un edificio", detail: "Este punto no representa una zona de suelo o una mesa; selecciona una ubicación libre." };
     }
     return isPointInBuildingShadow(selectedPoint.lng, selectedPoint.lat, buildings, solar)
-      ? { title: "Sombra estimada", detail: "El rayo solar hacia este punto intersecta la huella de un edificio por debajo de su altura." }
-      : { title: "Sol directo estimado", detail: "No se detecta un edificio que bloquee el rayo solar hacia este punto." };
+      ? { title: "Está en sombra", detail: "El rayo solar hacia este punto intersecta la huella de un edificio por debajo de su altura." }
+      : { title: "Da el sol", detail: "No se detecta un edificio que bloquee el rayo solar hacia este punto." };
   }, [selectedPoint, solar, loadingBuildings, dataUpdated, buildings]);
   const solarFetchBucket = `${Math.round(solar.azimuth / 10)}:${Math.round(solar.elevation * 2)}`;
   const sliderMinutes = minutesFromClock(time);
@@ -337,15 +325,6 @@ export default function SolarisExperience() {
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    areaAnalysisRevisionRef.current += 1;
-    if (areaVerticesRef.current.length >= 3) {
-      setAreaReport(null);
-      setAreaSourceLabel("");
-      setAreaStatus("Has cambiado la fecha o la hora. Vuelve a analizar esta zona para actualizar la estimación.");
-    }
-  }, [date, time]);
 
   useEffect(() => {
     if (!playing) return;
@@ -433,46 +412,7 @@ export default function SolarisExperience() {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] } as never
           });
-          map.addSource("solaris-area", {
-            type: "geojson",
-            data: { type: "FeatureCollection", features: [] } as never
-          });
-          // Official IGN/CNIG reference services. These visual layers are from
-          // the first PNOA-LiDAR coverage; the analysis uses numeric WCS data.
-          map.addSource("solaris-terrain-reference", {
-            type: "raster",
-            tiles: [
-              "https://servicios.idee.es/wmts/mdt?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=EL.ElevationGridCoverage&STYLE=Elevaciones&FORMAT=image%2Fpng&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"
-            ],
-            tileSize: 256,
-            attribution: "© IGN/CNIG · MDT PNOA-LiDAR · CC BY 4.0"
-          });
-          map.addSource("solaris-lidar-reference", {
-            type: "raster",
-            tiles: [
-              "https://wmts-mapa-lidar.idee.es/lidar?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=EL.GridCoverageDSM&STYLE=default&FORMAT=image%2Fpng&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}"
-            ],
-            tileSize: 256,
-            attribution: "© IGN/CNIG · Mapa LiDAR PNOA primera cobertura · CC BY 4.0"
-          });
-
           const firstSymbolLayer = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
-          map.addLayer({
-            id: "solaris-terrain-reference-layer",
-            type: "raster",
-            source: "solaris-terrain-reference",
-            layout: { visibility: "none" },
-            paint: { "raster-opacity": 0.44, "raster-saturation": -0.2 }
-          }, firstSymbolLayer);
-          map.addLayer({
-            id: "solaris-lidar-reference-layer",
-            type: "raster",
-            source: "solaris-lidar-reference",
-            layout: { visibility: "none" },
-            paint: { "raster-opacity": 0.58, "raster-fade-duration": 180 }
-          }, firstSymbolLayer);
-          map.setLayoutProperty("solaris-terrain-reference-layer", "visibility", terrainOverlayRef.current ? "visible" : "none");
-          map.setLayoutProperty("solaris-lidar-reference-layer", "visibility", lidarOverlayRef.current ? "visible" : "none");
           map.addLayer({
             id: "solaris-shadows-fill",
             type: "fill",
@@ -543,7 +483,6 @@ export default function SolarisExperience() {
               MAX_MAP_SHADOW_DISTANCE_METERS
             );
             shadowSource.setData(shadowGeometry as never);
-            setShadowComponentCount(shadowGeometry.features.length);
             map.triggerRepaint();
           };
           redrawShadowRasterRef.current = redrawShadowRaster;
@@ -561,49 +500,10 @@ export default function SolarisExperience() {
             }
           });
 
-          map.addLayer({
-            id: "solaris-area-fill",
-            type: "fill",
-            source: "solaris-area",
-            filter: ["==", ["get", "kind"], "polygon"],
-            paint: { "fill-color": "#2e8062", "fill-opacity": 0.2 }
-          });
-          map.addLayer({
-            id: "solaris-area-outline",
-            type: "line",
-            source: "solaris-area",
-            filter: ["==", ["geometry-type"], "Polygon"],
-            paint: { "line-color": "#23694f", "line-width": 2.5, "line-dasharray": [1.4, 1.2] }
-          });
-          map.addLayer({
-            id: "solaris-area-vertices",
-            type: "circle",
-            source: "solaris-area",
-            filter: ["==", ["geometry-type"], "Point"],
-            paint: {
-              "circle-radius": 5,
-              "circle-color": "#fffefa",
-              "circle-stroke-color": "#23694f",
-              "circle-stroke-width": 2
-            }
-          });
 
 
-          map.addSource("solaris-hex", { type: "geojson", data: EMPTY_GEOJSON as never });
-          map.addLayer({ id: "solaris-hex-fill", type: "fill", source: "solaris-hex",
-            layout: { visibility: "none" },
-            paint: { "fill-color": ["interpolate", ["linear"], ["get", "sunHours"], 0, "#2554c4", 5, "#229ed6", 8, "#2ec4a6", 11, "#8cd25a", 14, "#f5be3c"], "fill-opacity": 0.55 } }, firstSymbolLayer);
-          map.addLayer({ id: "solaris-hex-outline", type: "line", source: "solaris-hex",
-            layout: { visibility: "none" }, paint: { "line-color": "#ffffff", "line-width": 0.6, "line-opacity": 0.5 } }, firstSymbolLayer);
-          map.addSource("solaris-clusters", { type: "geojson", data: EMPTY_GEOJSON as never });
-          map.addLayer({ id: "solaris-cluster-circles", type: "circle", source: "solaris-clusters",
-            layout: { visibility: "none" },
-            paint: { "circle-color": "#1f6fe5", "circle-opacity": 0.85, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2,
-              "circle-radius": ["step", ["coalesce", ["get", "point_count"], 1], 13, 10, 17, 50, 22, 200, 28] } });
-          map.addLayer({ id: "solaris-cluster-count", type: "symbol", source: "solaris-clusters",
-            layout: { visibility: "none", "text-field": ["to-string", ["coalesce", ["get", "point_count"], 1]], "text-size": 12, "text-font": ["Open Sans Bold", "Arial Unicode MS Bold"] },
-            paint: { "text-color": "#ffffff" } });
-          map.addLayer({ id: "solaris-night-lights", type: "circle", source: "solaris-clusters",
+          map.addSource("solaris-night-points", { type: "geojson", data: EMPTY_GEOJSON as never });
+          map.addLayer({ id: "solaris-night-lights", type: "circle", source: "solaris-night-points",
             layout: { visibility: "none" },
             paint: { "circle-color": "#ffc46b", "circle-radius": 2.2, "circle-blur": 0.9, "circle-opacity": 0.55 } });
           // Marcador de la ubicación del teléfono/navegador (solo cliente).
@@ -613,15 +513,54 @@ export default function SolarisExperience() {
           map.addLayer({ id: "solaris-user-location-dot", type: "circle", source: "solaris-user-location",
             paint: { "circle-color": "#1f6fe5", "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
 
+          // Marcadores de terrazas (source/layer de a3c1b41).
+          map.addSource("solaris-terraces", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: [] } as never
+          });
+          map.addLayer({
+            id: "solaris-terraces-points",
+            type: "circle",
+            source: "solaris-terraces",
+            paint: {
+              "circle-radius": ["case", ["boolean", ["get", "selected"], false], 10, 7],
+              "circle-color": [
+                "match", ["get", "exposure"],
+                "sun", "#d9a255",
+                "shade", "#547d8c",
+                "mixed", "#a78e5d",
+                "#8b9990"
+              ],
+              "circle-stroke-color": "#fffefa",
+              "circle-stroke-width": 2.5,
+              "circle-opacity": 0.98
+            }
+          } as never);
+          map.on("click", "solaris-terraces-points", (event) => {
+            const feature = event.features?.[0];
+            const coordinates = (feature?.geometry as { coordinates?: unknown } | undefined)?.coordinates;
+            const properties = (feature?.properties ?? {}) as Record<string, unknown>;
+            const lng = Array.isArray(coordinates) ? Number(coordinates[0]) : Number.NaN;
+            const lat = Array.isArray(coordinates) ? Number(coordinates[1]) : Number.NaN;
+            const id = String(properties.id ?? "");
+            if (!id || !Number.isFinite(lng) || !Number.isFinite(lat)) return;
+            setSelectedTerraceId(id);
+            setTerracePopup({ name: String(properties.name ?? "Bar"), sunUntil: String(properties.sunUntil ?? ""), lng, lat });
+            setMobilePanelOpen(false);
+          });
+          map.on("mouseenter", "solaris-terraces-points", () => {
+            map.getCanvas().style.cursor = "pointer";
+          });
+          map.on("mouseleave", "solaris-terraces-points", () => {
+            map.getCanvas().style.cursor = "crosshair";
+          });
+
           map.getCanvas().style.cursor = "crosshair";
           setMapReady((v) => v + 1);
           map.on("click", (event) => {
-            if (drawingAreaRef.current) {
-              setAreaVertices((current) => [...current, [event.lngLat.lng, event.lngLat.lat]]);
-              setAreaReport(null);
-              setAreaStatus("");
-              return;
-            }
+            // Tocar un marcador de terraza abre su popup, no el comprobador.
+            const terraceHit = map.queryRenderedFeatures(event.point, { layers: ["solaris-terraces-points"] });
+            if (terraceHit.length) return;
             setSelectedPoint({ lng: event.lngLat.lng, lat: event.lngLat.lat });
             setMobilePanelOpen(true);
           });
@@ -771,6 +710,8 @@ export default function SolarisExperience() {
           loadBuildingsRef.current = (force) => { void loadBuildings(force); };
           void loadBuildings(true);
           map.on("moveend", () => {
+            const center = map.getCenter();
+            setMapCenter({ lng: center.lng, lat: center.lat });
             redrawShadowRaster();
             void loadBuildings(false);
           });
@@ -876,337 +817,53 @@ export default function SolarisExperience() {
     (map.getSource("solaris-selection") as GeoJSONSource).setData(selection as never);
   }, [selectedPoint]);
 
+  // Resultados de terrazas → marcadores del mapa.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.getSource("solaris-area")) return;
-    const features: Array<Record<string, unknown>> = [];
-    if (areaVertices.length >= 3) {
-      features.push({
-        type: "Feature",
-        properties: { kind: "polygon" },
-        geometry: { type: "Polygon", coordinates: [[...areaVertices, areaVertices[0]]] }
-      });
-    } else if (areaVertices.length >= 2) {
-      features.push({
-        type: "Feature",
-        properties: { kind: "line" },
-        geometry: { type: "LineString", coordinates: areaVertices }
-      });
-    }
-    for (const coordinate of areaVertices) {
-      features.push({
-        type: "Feature",
-        properties: { kind: "vertex" },
-        geometry: { type: "Point", coordinates: coordinate }
-      });
-    }
-    (map.getSource("solaris-area") as GeoJSONSource).setData({
+    if (!map || !map.getSource("solaris-terraces")) return;
+    const features = terraceMapResults.map((result) => ({
+      type: "Feature",
+      id: result.id,
+      geometry: { type: "Point", coordinates: [result.longitude, result.latitude] },
+      properties: {
+        id: result.id,
+        name: result.name,
+        sunUntil: result.sunUntil ?? "",
+        exposure: result.exposure,
+        selected: result.id === selectedTerraceId
+      }
+    }));
+    (map.getSource("solaris-terraces") as GeoJSONSource).setData({
       type: "FeatureCollection", features
     } as never);
-  }, [areaVertices]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (map.getLayer("solaris-terrain-reference-layer")) {
-      map.setLayoutProperty("solaris-terrain-reference-layer", "visibility", terrainOverlay ? "visible" : "none");
-    }
-    if (map.getLayer("solaris-lidar-reference-layer")) {
-      map.setLayoutProperty("solaris-lidar-reference-layer", "visibility", lidarOverlay ? "visible" : "none");
-    }
-  }, [terrainOverlay, lidarOverlay]);
-
+  }, [terraceMapResults, selectedTerraceId, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getLayer("solaris-shadows-fill")) return;
     map.setLayoutProperty("solaris-shadows-fill", "visibility", showShadows ? "visible" : "none");
-    for (const id of ["solaris-hex-fill", "solaris-hex-outline"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", showHex ? "visible" : "none");
-    for (const id of ["solaris-cluster-circles", "solaris-cluster-count"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", showClusters ? "visible" : "none");
-    if (!showHeat) deckOverlayRef.current?.setProps({ layers: [] });
-    if (!showHeat && !showHex && !showClusters) return;
-    // Debounce + carga diferida: la rejilla de horas de sol depende del día y
-    // de los edificios, no de la hora exacta; arrastrar la línea temporal no
-    // debe recalcularla ni cargar deck.gl/H3/Supercluster hasta que se piden.
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        const extras = await import("@/lib/map-extras");
-        if (cancelled) return;
-        const centre = map.getCenter();
-        const bounds = map.getBounds();
-        const effectiveBuildings = buildings.length ? buildings : getVisibleVectorTileBuildings(map).features;
-        if (showClusters && map.getSource("solaris-clusters")) {
-          (map.getSource("solaris-clusters") as GeoJSONSource).setData(extras.clusterBuildings(effectiveBuildings, [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()], map.getZoom()) as never);
-        }
-        if ((showHeat || showHex) && effectiveBuildings.length) {
-          const dayStart = new Date(selectedDateTime); dayStart.setHours(0, 0, 0, 0);
-          const grid = extras.computeSunGrid({ lng: centre.lng, lat: centre.lat }, effectiveBuildings, dayStart, selectedDateTime);
-          if (cancelled) return;
-          if (showHex && map.getSource("solaris-hex")) (map.getSource("solaris-hex") as GeoJSONSource).setData(extras.sunGridToH3GeoJSON(grid) as never);
-          if (showHeat) {
-            const [{ MapLibreOverlay }, { ColumnLayer }] = await Promise.all([import("@deck.gl/maplibre"), import("@deck.gl/layers")]);
-            if (cancelled) return;
-            const layer = new ColumnLayer({
-              id: "solaris-sun-columns", data: grid, diskResolution: 6, radius: 15, extruded: true,
-              elevationScale: 7, getPosition: (d: { lng: number; lat: number }) => [d.lng, d.lat],
-              getElevation: (d: { sunHours: number }) => d.sunHours,
-              getFillColor: (d: { sunHours: number }) => extras.sunHeatColor(d.sunHours),
-              material: { ambient: 0.65, diffuse: 0.6, shininess: 32 }
-            });
-            if (!deckOverlayRef.current) {
-              const overlay = new MapLibreOverlay({ interleaved: false, layers: [layer] });
-              map.addControl(overlay as never);
-              deckOverlayRef.current = overlay as never;
-            } else deckOverlayRef.current.setProps({ layers: [layer] });
-          }
-        }
-      })().catch((error) => console.error("SOLARIS capas", error));
-    }, 220);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-    // selectedDateTime solo aporta el día a la rejilla; la hora no la cambia.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showHeat, showHex, showClusters, showShadows, buildings, date, mapReady]);
+  }, [showShadows, mapReady]);
 
-  // Terra Draw escucha eventos de ratón: en táctil el arrastre movería el
-  // mapa y el círculo nunca se dibujaría. En pantallas táctiles se dibuja
-  // con Pointer Events propios, con el paneo desactivado mientras tanto.
+  // Puntos de luz cálidos de noche: un punto por edificio cargado.
   useEffect(() => {
-    if (!circleMode || !circleCustomRef.current) return;
     const map = mapRef.current;
-    const container = mapContainerRef.current;
-    if (!map || !container) return;
-    map.dragPan.disable();
-    map.touchZoomRotate.disable();
-    let centre: { lng: number; lat: number } | null = null;
-    const ringFor = (radiusMeters: number): number[][] => {
-      if (!centre) return [];
-      const ring: number[][] = [];
-      for (let i = 0; i < 48; i += 1) {
-        const angle = (i / 48) * Math.PI * 2;
-        ring.push([
-          centre.lng + (Math.cos(angle) * radiusMeters) / (111320 * Math.cos(centre.lat * Math.PI / 180)),
-          centre.lat + (Math.sin(angle) * radiusMeters) / 110574
-        ]);
-      }
-      return ring;
-    };
-    const radiusAt = (event: PointerEvent): number => {
-      if (!centre) return 0;
-      const rect = container.getBoundingClientRect();
-      const edge = map.unproject([event.clientX - rect.left, event.clientY - rect.top]);
-      const dx = (edge.lng - centre.lng) * 111320 * Math.cos(centre.lat * Math.PI / 180);
-      const dy = (edge.lat - centre.lat) * 110574;
-      // El análisis admite hasta 25.000 m² (≈89 m de radio).
-      return Math.min(88, Math.hypot(dx, dy));
-    };
-    const preview = (ring: number[][]) => {
-      const source = map.getSource("solaris-area") as GeoJSONSource | undefined;
-      source?.setData({
-        type: "FeatureCollection",
-        features: ring.length >= 3 ? [{
-          type: "Feature", properties: { kind: "polygon" },
-          geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] }
-        }] : []
-      } as never);
-    };
-    const onDown = (event: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      const point = map.unproject([event.clientX - rect.left, event.clientY - rect.top]);
-      centre = { lng: point.lng, lat: point.lat };
-      container.setPointerCapture(event.pointerId);
-    };
-    const onMove = (event: PointerEvent) => {
-      if (!centre) return;
-      preview(ringFor(radiusAt(event)));
-    };
-    const onUp = (event: PointerEvent) => {
-      if (!centre) return;
-      const radius = radiusAt(event);
-      const ring = ringFor(radius);
-      centre = null;
-      circleCustomRef.current = false;
-      setCircleMode(false);
-      if (radius >= 15) {
-        setAreaVertices(ring);
-        setAreaStatus("Círculo listo. Pulsa «Recalcular esta zona» para analizarlo.");
-        setMobilePanelOpen(true);
-        window.setTimeout(() => areaCardRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 380);
-      } else {
-        preview([]);
-        setAreaStatus("Arrastra un círculo más grande para delimitar la zona.");
-        setMobilePanelOpen(true);
-      }
-    };
-    container.addEventListener("pointerdown", onDown);
-    container.addEventListener("pointermove", onMove);
-    container.addEventListener("pointerup", onUp);
-    container.addEventListener("pointercancel", onUp);
-    return () => {
-      container.removeEventListener("pointerdown", onDown);
-      container.removeEventListener("pointermove", onMove);
-      container.removeEventListener("pointerup", onUp);
-      container.removeEventListener("pointercancel", onUp);
-      map.dragPan.enable();
-      map.touchZoomRotate.enable();
-    };
-  }, [circleMode]);
-
-  const startCircleDrawing = async () => {
-    const map = mapRef.current;
-    if (!map) return;
-    areaAnalysisRevisionRef.current += 1;
-    setSelectedPoint(null); setAreaVertices([]); setAreaReport(null);
-    setAreaStatus("Arrastra en el mapa para dibujar el círculo de la zona (Terra Draw).");
-    setDrawingArea(false); setCircleMode(true); setMobilePanelOpen(false);
-    if (window.matchMedia("(pointer: coarse)").matches) {
-      circleCustomRef.current = true;
-      return;
-    }
-    const [{ TerraDraw, TerraDrawCircleMode }, { TerraDrawMapLibreGLAdapter }] = await Promise.all([
-      import("terra-draw"), import("terra-draw-maplibre-gl-adapter")
-    ]);
-    terraDrawRef.current?.stop();
-    const draw = new TerraDraw({
-      adapter: new TerraDrawMapLibreGLAdapter({ map: map as never }),
-      modes: [new TerraDrawCircleMode({ styles: { fillColor: "#1f6fe5", fillOpacity: 0.22, outlineColor: "#1f6fe5", outlineWidth: 2 } })]
+    const source = map?.getSource("solaris-night-points") as GeoJSONSource | undefined;
+    if (!source) return;
+    const features = buildings.slice(0, 4000).flatMap((building) => {
+      const ring = building.geometry.coordinates?.[0];
+      if (!ring?.length) return [];
+      let lng = 0; let lat = 0;
+      for (const point of ring) { lng += point[0]; lat += point[1]; }
+      return [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [lng / ring.length, lat / ring.length] } }];
     });
-    draw.on("finish", (id: string | number) => {
-      const feature = draw.getSnapshot().find((f: { id?: string | number }) => f.id === id) as { geometry?: { type?: string; coordinates?: number[][][] } } | undefined;
-      const ring = feature?.geometry?.coordinates?.[0];
-      if (ring && ring.length >= 4) {
-        setAreaVertices(ring.slice(0, -1));
-        setAreaStatus("Círculo listo. Pulsa «Recalcular esta zona» para analizarlo.");
-        setMobilePanelOpen(true);
-        window.setTimeout(() => areaCardRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 380);
-      }
-      draw.stop(); terraDrawRef.current = null; setCircleMode(false);
-    });
-    draw.start(); draw.setMode("circle");
-    terraDrawRef.current = draw as never;
-  };
+    source.setData({ type: "FeatureCollection", features } as never);
+  }, [buildings, mapReady]);
 
-  const startAreaDrawing = () => {
-    areaAnalysisRevisionRef.current += 1;
-    setSelectedPoint(null);
-    setAreaVertices([]);
-    setAreaReport(null);
-    setAreaStatus("Toca el mapa para añadir puntos. Cierra la zona con al menos 3 puntos.");
-    setDrawingArea(true);
-    setMobilePanelOpen(false);
-  };
-
-  const cancelAreaDrawing = () => {
-    areaAnalysisRevisionRef.current += 1;
-    setDrawingArea(false);
-    setAreaVertices([]);
-    setAreaReport(null);
-    setAreaStatus("");
-  };
-
-  const runAreaAnalysis = async () => {
-    if (areaVertices.length < 3 || analysingArea) return;
-    const stats = drawnAreaStats(areaVertices);
-    if (stats && (stats.areaM2 < 8 || stats.areaM2 > 25000)) {
-      setAreaStatus("La zona debe tener entre 8 y 25.000 m². Dibuja un área más pequeña.");
-      setMobilePanelOpen(true);
-      return;
-    }
-    const analysisRevision = ++areaAnalysisRevisionRef.current;
-    const bounds = getAreaBounds(areaVertices);
-    if (!bounds) return;
-
-    setDrawingArea(false);
-    setAnalysingArea(true);
-    setAreaStatus("Consultando edificios y terreno del entorno…");
-
-    // Pull a fresh local building window so up-sun casters outside the visible
-    // map are included. The free WCS request runs in parallel.
-    const centreLatitude = (bounds.south + bounds.north) / 2;
-    const latitudePadding = 450 / 110574;
-    const longitudePadding = 450 / (111320 * Math.max(0.15, Math.cos(centreLatitude * Math.PI / 180)));
-    const buildingsQuery = new URLSearchParams({
-      south: String(bounds.south - latitudePadding),
-      west: String(bounds.west - longitudePadding),
-      north: String(bounds.north + latitudePadding),
-      east: String(bounds.east + longitudePadding)
-    });
-    const elevationQuery = new URLSearchParams({
-      west: String(bounds.west),
-      south: String(bounds.south),
-      east: String(bounds.east),
-      north: String(bounds.north),
-      buffer: "450"
-    });
-
-    // Never mix this drawn area with a stale building set from a previous
-    // map location. A failed local request must fail closed, not guess.
-    let analysisBuildings: BuildingFeature[] = [];
-    let usedLocalBuildings = false;
-    let surface: AreaExposureSurface | null = null;
-
-    const [buildingResult, elevationResult] = await Promise.allSettled([
-      fetch("/api/buildings?" + buildingsQuery.toString(), { signal: AbortSignal.timeout(16000) })
-        .then(async (response) => {
-          if (!response.ok) throw new Error("No se pudieron consultar los edificios del área.");
-          const payload = await response.json() as { elements?: Array<Record<string, unknown>> };
-          return osmWaysToGeoJSON(payload.elements || []);
-        }),
-      fetch("/api/elevation?" + elevationQuery.toString(), { signal: AbortSignal.timeout(24000) })
-        .then(async (response) => {
-          if (!response.ok) throw new Error("No hay datos de terreno disponibles.");
-          return await response.json() as { dtm?: ElevationGrid; dsm?: ElevationGrid };
-        })
-    ]);
-
-    if (buildingResult.status === "fulfilled" && buildingResult.value.features.length > 0) {
-      analysisBuildings = buildingResult.value.features;
-      usedLocalBuildings = true;
-    }
-    if (analysisRevision !== areaAnalysisRevisionRef.current) {
-      setAnalysingArea(false);
-      return;
-    }
-
-    if (elevationResult.status === "fulfilled") {
-      const payload = elevationResult.value;
-      if (payload.dtm && payload.dsm) surface = { dtm: payload.dtm, dsm: payload.dsm };
-    }
-
-    if (!analysisBuildings.length) {
-      setAreaReport(null);
-      setAreaSourceLabel("");
-      setAreaStatus("No se han podido cargar edificios suficientes para esta zona. Inténtalo de nuevo más tarde.");
-      setAnalysingArea(false);
-      setMobilePanelOpen(true);
-      return;
-    }
-
-    try {
-      const result = analyseAreaSunExposure(
-        [...areaVertices, areaVertices[0]],
-        analysisBuildings,
-        selectedDateTime,
-        surface
-      );
-      setAreaReport(result);
-      const terrainCoverage = result?.terrainCoveragePercent ?? 0;
-      const sources = [
-        terrainCoverage > 0
-          ? "IGN/CNIG · PNOA-LiDAR primera cobertura · MDT/MDS 5 m"
-          : "Sin celdas LiDAR válidas en esta zona",
-        usedLocalBuildings ? analysisBuildings.length.toLocaleString("es-ES") + " edificios OSM del entorno" : "edificios OSM ya cargados"
-      ];
-      setAreaSourceLabel(sources.join(" · ") + (terrainCoverage > 0
-        ? " · cobertura " + Math.round(terrainCoverage) + "%"
-        : ""));
-      setAreaStatus(result
-        ? ""
-        : "No se puede calcular esta zona. Dibuja un área de entre 8 y 25.000 m² y evita perímetros muy alargados.");
-      setMobilePanelOpen(true);
-    } finally {
-      setAnalysingArea(false);
-    }
+  const clearTerraces = () => {
+    setTerraceMapResults([]);
+    setSelectedTerraceId(null);
+    setTerracePopup(null);
+    setTerraceToast(false);
   };
 
   const searchPlace = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -1239,16 +896,11 @@ export default function SolarisExperience() {
         setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos.");
         return;
       }
-      areaAnalysisRevisionRef.current += 1;
-      setDrawingArea(false);
-      setAreaVertices([]);
-      setAreaReport(null);
-      setAreaStatus("");
-      setAreaSourceLabel("");
       mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
       setPlaceName(result.display_name.split(",").slice(0, 2).join(","));
       setSelectedLocation({ lat, lng });
       setSelectedPoint(null);
+      clearTerraces();
       setSearch("");
       setMobilePanelOpen(false);
     } catch {
@@ -1276,22 +928,14 @@ export default function SolarisExperience() {
         const lng = pos.coords.longitude;
         const lat = pos.coords.latitude;
         if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
-        areaAnalysisRevisionRef.current += 1;
-        setDrawingArea(false);
-        setAreaVertices([]);
-        setAreaReport(null);
-        setAreaStatus("");
-        setAreaSourceLabel("");
         setUserLocation({ lng, lat, accuracy: pos.coords.accuracy });
         setLocateRequest((value) => value + 1);
         const inSpain = lng >= -18.5 && lng <= 4.5 && lat >= 27.5 && lat <= 44.5;
-        setPlaceName(inSpain ? "Tu ubicación" : "Tu ubicación · fuera de España");
+        setPlaceName(inSpain ? "Tu ubicación" : "Tu ubicación");
         setSelectedLocation({ lat, lng });
         setSelectedPoint(null);
+        clearTerraces();
         setMobilePanelOpen(false);
-        if (!inSpain) {
-          setMapMessage("Fuera de España: el sol y las sombras funcionan aquí; relieve y LiDAR del IGN solo cubren España.");
-        }
       },
       () => {
         setLocating(false);
@@ -1331,16 +975,11 @@ export default function SolarisExperience() {
   }, [userLocation, locateRequest, mapReady]);
 
   const returnToSeville = () => {
-    areaAnalysisRevisionRef.current += 1;
-    setDrawingArea(false);
-    setAreaVertices([]);
-    setAreaReport(null);
-    setAreaStatus("");
-    setAreaSourceLabel("");
     mapRef.current?.flyTo({ center: [SEVILLE.lng, SEVILLE.lat], zoom: 16.2, pitch: 48, bearing: 0, duration: 1200 });
     setPlaceName("Sevilla, España");
     setSelectedLocation(SEVILLE);
     setSelectedPoint(null);
+    clearTerraces();
     setMobilePanelOpen(false);
   };
 
@@ -1375,14 +1014,8 @@ export default function SolarisExperience() {
   };
 
   const sunrise = mounted ? formatClock(solar.sunrise) : "—";
-  const solarNoon = mounted ? formatClock(solar.solarNoon) : "—";
   const sunset = mounted ? formatClock(solar.sunset) : "—";
   const sliderProgress = Math.max(0, Math.min(100, (sliderMinutes / 1435) * 100));
-  const elevationText = mounted ? (solar.elevation > 0 ? solar.elevation.toFixed(1) + "°" : "Bajo horizonte") : "—";
-  const azimuthText = mounted ? Math.round(solar.azimuth) + "°" : "—";
-  const compassPoint = (bearing: number) => ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(bearing / 45) % 8];
-  const solarDirectionLabel = mounted ? compassPoint(solar.azimuth) : "—";
-  const shadowDirection = mounted ? Math.round(solar.shadowBearing) + "° · " + compassPoint(solar.shadowBearing) : "—";
 
   const dayPartLabel = solar.elevation <= -8 ? "noche" : solar.elevation <= -2 ? "anochecer" : solar.elevation <= 4 ? (sliderMinutes < 720 ? "amanecer" : "atardecer") : sliderMinutes < 780 ? "mañana" : "tarde";
   const sunsetCountdown = (() => {
@@ -1392,7 +1025,32 @@ export default function SolarisExperience() {
     const h = Math.floor(diff / 60); const m = diff % 60;
     return `puesta de sol en ${h > 0 ? h + " h " : ""}${m} min`;
   })();
-  const areaStats = drawnAreaStats(areaVertices);
+
+  useEffect(() => {
+    const onChange = () => { setIsFullscreen(Boolean(document.fullscreenElement)); window.setTimeout(() => mapRef.current?.resize(), 60); };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  useEffect(() => { window.setTimeout(() => mapRef.current?.resize(), 60); }, [pseudoFullscreen]);
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+      if (pseudoFullscreen) { setPseudoFullscreen(false); return; }
+      const panel = mapPanelRef.current;
+      if (panel?.requestFullscreen) await panel.requestFullscreen();
+      else setPseudoFullscreen(true);
+    } catch { setPseudoFullscreen((value) => !value); }
+  };
+
+  // CTA de la hoja móvil, justo bajo «hora · ubicación» (Javier): abre el
+  // panel en la sección de terrazas y lanza la búsqueda al sol.
+  const searchSunnyTerraces = () => {
+    setMobilePanelOpen(true);
+    setTerraceSearchSignal((value) => value + 1);
+    window.setTimeout(() => {
+      document.getElementById("terrace-finder")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 380);
+  };
 
   return (
     <main className="solaris-shell">
@@ -1435,13 +1093,18 @@ export default function SolarisExperience() {
               if (delta < -36) setMobilePanelOpen(true);
               else if (delta > 36) setMobilePanelOpen(false);
             }}>
-            <button type="button" onClick={() => setMobilePanelOpen((open) => !open)} aria-expanded={mobilePanelOpen} aria-controls="solar-control-content">
-              <span className="mobile-sheet-grabber" />
+            <span className="mobile-sheet-grabber" aria-hidden="true" />
+            <button type="button" className="mobile-sheet-main" onClick={searchSunnyTerraces}
+              aria-label="Toca para buscar una terraza al sol">
               <span className="mobile-sheet-summary">
                 <strong>{time} · {placeName}</strong>
-                <small>{solarPhaseLabel} · {lightPercent}% de intensidad solar directa teórica</small>
+                <small className="mobile-sheet-cta"><IconSun /> Toca para buscar una terraza al sol <IconArrowUpRight /></small>
               </span>
-              <span className="mobile-sheet-chevron" aria-hidden="true">{mobilePanelOpen ? "⌄" : "⌃"}</span>
+            </button>
+            <button type="button" className="mobile-sheet-chevron" onClick={() => setMobilePanelOpen((open) => !open)}
+              aria-expanded={mobilePanelOpen} aria-controls="solar-control-content"
+              aria-label={mobilePanelOpen ? "Cerrar panel" : "Abrir panel"}>
+              <IconChevron up={mobilePanelOpen} />
             </button>
           </div>
           <div className="control-panel-content" id="solar-control-content">
@@ -1451,7 +1114,7 @@ export default function SolarisExperience() {
               <span>LOCALIZACIÓN</span>
             </div>
             <form className="search-form" onSubmit={searchPlace}>
-              <span className="search-icon" aria-hidden="true">⌕</span>
+              <span className="search-icon" aria-hidden="true"><IconSearch /></span>
               <input
                 type="search"
                 enterKeyHint="search"
@@ -1462,11 +1125,11 @@ export default function SolarisExperience() {
                 placeholder="Busca una calle, plaza o terraza"
               />
               <button type="submit" disabled={searching} aria-label="Buscar lugar">
-                {searching ? "…" : "↗"}
+                {searching ? "…" : <IconArrowUpRight />}
               </button>
             </form>
             <div className="location-current">
-              <span className="pin-icon">⌖</span>
+              <span className="pin-icon"><IconMapPin /></span>
               <span>{placeName}</span>
               <button type="button" onClick={returnToSeville} title="Volver al centro de Sevilla">Centrar</button>
             </div>
@@ -1479,7 +1142,7 @@ export default function SolarisExperience() {
             </div>
             <label className="field-label" htmlFor="solar-date">DÍA DE CONSULTA</label>
             <div className="date-field">
-              <span aria-hidden="true">▦</span>
+              <span aria-hidden="true"><IconCalendar /></span>
               <input id="solar-date" type="date" value={date} onChange={(event) => updateDate(event.target.value)} />
             </div>
             <div className="time-field-header">
@@ -1547,64 +1210,56 @@ export default function SolarisExperience() {
                 aria-pressed={playing}
                 aria-label={playing ? "Pausar el recorrido solar" : "Reproducir el recorrido solar"}
               >
-                <span>{playing ? "Ⅱ" : "▶"}</span>
+                <span className="play-icon">{playing ? <IconPause /> : <IconPlay />}</span>
                 {playing ? "Pausar recorrido" : "Ver movimiento del sol"}
               </button>
               <span className="step-note">+15 MIN / 0,85 S</span>
             </div>
           </div>
 
-          <div className="sun-card">
-            <div className="sun-card-top">
-              <div>
-                <span className="sun-card-kicker">POSICIÓN SOLAR</span>
-                <div className="sun-status">
-                  <span className={solarPhase === "night" ? "sun-status-dot is-night" : solarPhase === "twilight" ? "sun-status-dot is-twilight" : "sun-status-dot"} />
-                  {solarPhase === "night" ? "NOCHE · SIN SOL DIRECTO" : solarPhase === "twilight" ? "AMANECER / ATARDECER" : "DÍA · SOL SOBRE HORIZONTE"}
-                </div>
-              </div>
-              <div
-                className={`solar-intensity-ring is-${solarPhase}`}
-                role="img"
-                aria-label={`Intensidad solar directa teórica: ${lightPercent}%`}
-                title={`Intensidad solar directa teórica: ${lightPercent}%`}
-              >
-                <svg viewBox="0 0 42 42" aria-hidden="true">
-                  <circle cx="21" cy="21" r="15" className="solar-ring-track" />
-                  <circle
-                    cx="21"
-                    cy="21"
-                    r="15"
-                    className="solar-ring-value"
-                    style={{ strokeDasharray: `${94.25 * lightPercent / 100} 94.25` }}
-                  />
-                  <text x="21" y="24.5" className="solar-ring-label">{lightPercent}%</text>
-                </svg>
-              </div>
-            </div>
-            <div className="sun-stats">
-              <div><span>ELEVACIÓN</span><strong>{elevationText}</strong></div>
-              <div><span>AZIMUT</span><strong>{azimuthText}</strong></div>
-              <div><span>SALIDA</span><strong>{sunrise}</strong></div>
-              <div><span>PUESTA</span><strong>{sunset}</strong></div>
-            </div>
-            <div className="sun-card-foot">
-              <span>DIRECCIÓN DE SOMBRA</span><strong>{shadowDirection}</strong>
-            </div>
-          </div>
+          <TerraceFinder
+            center={mapCenter}
+            selectedDateTime={selectedDateTime}
+            onResultsChange={(results) => {
+              setTerraceMapResults(results);
+              setSelectedTerraceId(null);
+              setTerracePopup(null);
+              if (results.length) {
+                // Con resultados, el panel móvil se cierra y el mapa manda:
+                // toast breve que explica los puntos amarillos.
+                setMobilePanelOpen(false);
+                setTerraceToast(true);
+                if (terraceToastTimerRef.current) window.clearTimeout(terraceToastTimerRef.current);
+                terraceToastTimerRef.current = window.setTimeout(() => setTerraceToast(false), 4500);
+              }
+            }}
+            selectedResultId={selectedTerraceId}
+            searchSignal={terraceSearchSignal}
+            onFocusResult={(result) => {
+              setSelectedTerraceId(result.id);
+              setTerracePopup({ name: result.name, sunUntil: result.sunUntil ?? "", lng: result.longitude, lat: result.latitude });
+              mapRef.current?.flyTo({
+                center: [result.longitude, result.latitude],
+                zoom: 18,
+                pitch: 48,
+                duration: 900
+              });
+              setMobilePanelOpen(false);
+            }}
+          />
 
-          <div ref={pointCardRef} className={selectedPoint ? "point-check-card has-result" : "point-check-card"}>
+          <div ref={pointCardRef} className={selectedPoint ? "point-check-card point-check-compact has-result" : "point-check-card point-check-compact"}>
             <div className="point-check-heading">
-              <span className="sun-card-kicker">03 · COMPROBAR UN PUNTO</span>
+              <span className="sun-card-kicker">04 · ¿DA EL SOL AQUÍ?</span>
               {selectedPoint && (
-                <button type="button" className="point-clear" onClick={() => setSelectedPoint(null)} aria-label="Quitar punto seleccionado">×</button>
+                <button type="button" className="point-clear" onClick={() => setSelectedPoint(null)} aria-label="Quitar punto seleccionado"><IconX /></button>
               )}
             </div>
             {selectedPoint && selectedPointShade ? (
               <>
                 <strong className={
-                  selectedPointShade.title === "Sombra estimada" ? "point-check-result is-shaded" :
-                  selectedPointShade.title === "Sol directo estimado" ? "point-check-result is-sunny" : "point-check-result"
+                  selectedPointShade.title === "Está en sombra" ? "point-check-result is-shaded" :
+                  selectedPointShade.title === "Da el sol" ? "point-check-result is-sunny" : "point-check-result"
                 }>
                   <span className="point-check-indicator" />
                   {selectedPointShade.title}
@@ -1615,79 +1270,25 @@ export default function SolarisExperience() {
                 </span>
               </>
             ) : (
-              <p>Haz clic en cualquier lugar del mapa para estimar si recibe sol directo o sombra de edificios.</p>
+              <p className="point-guide"><IconSun /> Toca el mapa para comprobar si da el sol en ese punto.</p>
             )}
           </div>
 
-          <div ref={areaCardRef} className="area-analysis-card">
-            <div className="area-analysis-heading">
-              <span className="section-index">05</span>
-              <div><strong>ANALIZAR UNA ZONA</strong><small>¿Cuánto sol recibe este espacio?</small></div>
-            </div>
-            <p>Dibuja el perímetro de una terraza, patio o plaza. Mediremos qué proporción de los puntos de suelo recibe sol ahora y cuántas horas acumula durante el día.</p>
-            <button type="button" className="area-draw-button" onClick={areaVertices.length >= 3 && !areaReport ? runAreaAnalysis : startAreaDrawing} disabled={loadingBuildings || analysingArea}>
-              <span aria-hidden="true">⌖</span> {areaReport ? "Dibujar otra zona" : areaVertices.length >= 3 ? "Recalcular esta zona" : "Dibujar zona en el mapa"}
-            </button>
-            <button type="button" className="area-circle-button" onClick={startCircleDrawing} disabled={analysingArea}>
-              <span aria-hidden="true">◯</span> {circleMode ? "Dibujando círculo…" : "Dibujar con círculo"}
-            </button>
-            {areaStats && <p className="area-status">Zona: {Math.round(areaStats.areaM2).toLocaleString("es-ES")} m² · centro {areaStats.centroid[1].toFixed(5)}, {areaStats.centroid[0].toFixed(5)}</p>}
-            {areaStatus && <p className="area-status" role="status">{areaStatus}</p>}
-            {analysingArea && <p className="area-status is-loading" role="status">Analizando edificios, terreno y posición solar…</p>}
-            {areaReport && (
-              <div className="area-results">
-                <div className="area-result-primary">
-                  <span>PUNTOS CON SOL AHORA</span>
-                  <strong>{Math.round(areaReport.sunlitNowPercent)}<small>%</small></strong>
-                </div>
-                <div className="area-result-grid">
-                  <div><span>MEDIA DIARIA</span><strong>{areaReport.averageSunHours.toFixed(1).replace(".", ",")} h</strong></div>
-                  <div><span>4 H O MÁS</span><strong>{Math.round(areaReport.fourPlusHoursPercent)}%</strong></div>
-                  <div><span>ÁREA DIBUJADA</span><strong>{Math.round(areaReport.areaM2).toLocaleString("es-ES")} m²</strong></div>
-                  <div><span>PUNTOS ANALIZADOS</span><strong>{areaReport.groundSampleCount}</strong></div>
-                </div>
-                <div className="area-source-note">Consulta: {date} · {time} (Europe/Madrid)</div>
-                <div className="area-source-note">{areaSourceLabel}</div>
-                <div className="area-coverage-note">Muestreo cada {areaReport.sampleSpacingMeters.toFixed(1).replace(".", ",")} m. LiDAR válido en {Math.round(areaReport.terrainCoveragePercent)}% de las muestras. El porcentaje de sol representa puntos muestreados, no una medición topográfica certificada.</div>
-                <button type="button" className="area-clear-button" onClick={cancelAreaDrawing}>Quitar zona y resultado</button>
-              </div>
+          <div className="data-status" role="status" aria-live="polite" aria-atomic="true">
+            <span className={loadingBuildings ? "status-pulse is-loading" : "status-pulse"} />
+            <span>{mapMessage}</span>
+            {canRetryBuildings && (
+              <button type="button" className="status-retry" onClick={() => loadBuildingsRef.current?.(true)}>Reintentar</button>
             )}
-            <div className="area-model-disclaimer">La capa numérica de relieve/superficie disponible es de 5 m (vuelos 2009–2015, primera cobertura LiDAR). El análisis comprueba obstáculos hasta 400 m. Puede omitir cambios recientes, copas permeables, toldos, pérgolas y mobiliario.</div>
           </div>
-
-          <div className="panel-legend">
-            <div className="section-heading">
-              <span className="section-index">04</span>
-              <span>LECTURA DEL MAPA</span>
-            </div>
-            <div className="legend-row"><span className="legend-swatch legend-shadow" /><span>Sombra proyectada de edificios</span></div>
-            <div className="legend-row"><span className="legend-swatch legend-sun" /><span>Suelo con sol directo estimado</span></div>
-            <div className="legend-row"><span className="legend-swatch legend-building" /><span>Edificios 3D detectados</span></div>
-            <div className="height-quality" aria-label="Procedencia de las alturas de edificios">
-              <div><strong>{heightQuality.tag.toLocaleString("es-ES")}</strong><span>ALTURA OSM</span></div>
-              <div><strong>{heightQuality.levels.toLocaleString("es-ES")}</strong><span>POR PLANTAS</span></div>
-              <div><strong>{heightQuality.vector.toLocaleString("es-ES")}</strong><span>TES. VECTOR</span></div>
-              <div><strong>{heightQuality.default.toLocaleString("es-ES")}</strong><span>ESTIMADA</span></div>
-            </div>
-            <div className="data-status" role="status" aria-live="polite" aria-atomic="true">
-              <span className={loadingBuildings ? "status-pulse is-loading" : "status-pulse"} />
-              <span>{mapMessage}</span>
-              {canRetryBuildings && (
-                <button type="button" className="status-retry" onClick={() => loadBuildingsRef.current?.(true)}>
-                  Reintentar
-                </button>
-              )}
-            </div>
-          </div>
-
           <div className="panel-disclaimer">
             <span className="info-symbol">i</span>
-            <p>Estimación con huellas OSM y alturas de calidad mixta. Aún no incluye LiDAR, árboles, toldos ni fachadas detalladas; no garantiza el sol de una mesa concreta.</p>
+            <p>Estimación orientativa con edificios OpenStreetMap y alturas de calidad mixta; no incluye árboles ni toldos y no garantiza el sol de una mesa concreta.</p>
           </div>
           </div>
         </aside>
 
-        <div className="map-panel">
+        <div ref={mapPanelRef} className={pseudoFullscreen ? "map-panel is-pseudo-fullscreen" : "map-panel"}>
           <div
             ref={mapContainerRef}
             className="map-canvas"
@@ -1697,67 +1298,33 @@ export default function SolarisExperience() {
           <div className="map-lighting" style={{ opacity: solarVisual.darkness }} aria-hidden="true" />
           <div className="map-daylight" style={{ opacity: solarVisual.sunlight }} aria-hidden="true" />
           <div className="map-golden-hour" style={{ opacity: solarVisual.warmth }} aria-hidden="true" />
-          <div className="map-solar-panel" aria-label="Posición real del Sol en la bóveda celeste local">
-            <div className="map-solar-panel-head">
-              <span>POSICIÓN DEL SOL</span>
-              <strong>{solarPhaseLabel}</strong>
-            </div>
-            <svg className="map-sky-dome" viewBox="0 0 100 100" role="img" aria-label={`Azimut ${azimuthText}, elevación ${elevationText}`}>
-              <circle cx="50" cy="50" r="40" className="sky-horizon" />
-              <circle cx="50" cy="50" r="27" className="sky-ring" />
-              <circle cx="50" cy="50" r="13.5" className="sky-ring" />
-              <path d="M50 8 V92 M8 50 H92 M20.5 20.5 L79.5 79.5 M79.5 20.5 L20.5 79.5" className="sky-crosshair" />
-              <text x="50" y="5" className="sky-cardinal">N</text>
-              <text x="95" y="52" className="sky-cardinal">E</text>
-              <text x="50" y="99" className="sky-cardinal">S</text>
-              <text x="5" y="52" className="sky-cardinal">O</text>
-              {solarVisual.visible && (
-                <>
-                  <line x1="50" y1="50" x2={solarVisual.sunX} y2={solarVisual.sunY} className="sky-sun-ray" />
-                  <circle cx={solarVisual.sunX} cy={solarVisual.sunY} r="5.2" className="sky-sun-glow" />
-                  <circle cx={solarVisual.sunX} cy={solarVisual.sunY} r="2.8" className="sky-sun-point" />
-                </>
-              )}
-              <circle cx="50" cy="50" r="1.5" className="sky-zenith" />
-            </svg>
-            <div className="map-solar-readouts">
-              <span>AZIMUT <strong>{azimuthText}</strong></span>
-              <span>ELEVACIÓN <strong>{elevationText}</strong></span>
-            </div>
-          </div>
-          <div className="map-top-label">
-            <span className="map-label-kicker">EXPLORANDO</span>
-            <strong>{placeName}</strong>
-            <div className={`map-phase-flag is-${solarPhase}`}>{solarPhase === "night" ? "NOCHE · SIN LUZ SOLAR" : solarPhase === "twilight" ? "CREPÚSCULO" : "DÍA · LUZ SOLAR"}</div>
-            <div className="map-light-reading">
-              <span>INTENSIDAD DIRECTA TEÓRICA</span>
-              <strong>{lightPercent}%</strong>
-            </div>
-            <div className="map-light-meter">
-              <span style={{ width: `${lightPercent}%` }} />
-            </div>
+          <div className="map-top-label" title={placeName}>
+            <IconMapPin /><strong>{placeName}</strong>
           </div>
           <div className="map-date-chip">
-            <span className={solarPhase === "night" ? "map-chip-sun is-night" : "map-chip-sun"}>{solarPhase === "night" ? "☾" : "☼"}</span>
+            <span className={solarPhase === "night" ? "map-chip-sun is-night" : "map-chip-sun"}>{solarPhase === "night" ? <IconMoon /> : <IconSun />}</span>
             {Number.isFinite(selectedDateTime.getTime()) ? new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "short", year: "numeric" }).format(selectedDateTime) : "—"}
             <span className="chip-divider" />
             {time}
           </div>
           <button type="button" className="map-layers-toggle glass-panel" aria-expanded={layersOpen} aria-controls="solaris-layers"
             onClick={() => setLayersOpen((open) => !open)}>
-            <span aria-hidden="true">▦</span> Capas
+            <IconLayers /> Capas
           </button>
           <button type="button" className={locating ? "map-locate-button glass-panel is-locating" : "map-locate-button glass-panel"}
             aria-label="Ir a mi ubicación" aria-busy={locating} title="Mi ubicación"
             onClick={() => goToMyLocation(true)}>
-            <span aria-hidden="true">◎</span>
+            <IconLocate />
+          </button>
+          <button type="button" className="map-fullscreen-button glass-panel"
+            aria-label={isFullscreen || pseudoFullscreen ? "Salir de pantalla completa" : "Pantalla completa del mapa"}
+            aria-pressed={isFullscreen || pseudoFullscreen} title="Pantalla completa"
+            onClick={() => { void toggleFullscreen(); }}>
+            {isFullscreen || pseudoFullscreen ? <IconMinimize /> : <IconMaximize />}
           </button>
           <div id="solaris-layers" className={layersOpen ? "map-layer-toolbar glass-panel is-open" : "map-layer-toolbar glass-panel"} aria-label="Capas del mapa">
             {([
               ["Edificios 3D", showBuildings, setShowBuildings], ["Sombras", showShadows, setShowShadows],
-              ["Columnas de sol", showHeat, setShowHeat], ["Hexágonos H3", showHex, setShowHex],
-              ["Puntos", showClusters, setShowClusters], ["Relieve IGN", terrainOverlay, setTerrainOverlay],
-              ["LiDAR", lidarOverlay, setLidarOverlay]
             ] as Array<[string, boolean, ((fn: (v: boolean) => boolean) => void) | null]>).map(([label, active, setter]) => (
               <button key={label} type="button" className={active ? "map-layer-switch is-active" : "map-layer-switch"} aria-pressed={active}
                 onClick={() => setter?.((value) => !value)} disabled={!setter}>
@@ -1765,41 +1332,34 @@ export default function SolarisExperience() {
               </button>
             ))}
           </div>
-          {drawingArea && (
-            <div className="map-draw-toolbar" role="status" aria-live="polite">
-              <div><strong>DELIMITA LA ZONA</strong><span>{areaVertices.length} puntos · mínimo 3</span></div>
-              <button type="button" onClick={() => setAreaVertices((points) => points.slice(0, -1))} disabled={areaVertices.length === 0}>Deshacer</button>
-              <button type="button" className="is-finish" onClick={runAreaAnalysis} disabled={areaVertices.length < 3 || analysingArea}>Analizar</button>
-              <button type="button" onClick={cancelAreaDrawing} aria-label="Cancelar dibujo">×</button>
-            </div>
-          )}
+          {/* Barra de hora a todo el ancho y muy finita (Javier): hora
+              pequeña, slider protagonista y play diminuto a su derecha. */}
           <div className="map-timeline glass-panel">
             <div className="map-timeline-head">
               <strong>{time}</strong><span>{dayPartLabel}</span>
               <small>{sunsetCountdown} · salida {sunrise} · puesta {sunset}</small>
-              <button type="button" className="map-timeline-play" onClick={() => setPlaying((v) => !v)} aria-label={playing ? "Pausar recorrido" : "Reproducir recorrido"}>{playing ? "Ⅱ" : "▶"}</button>
             </div>
             <input className="map-timeline-slider" aria-label="Cambiar hora del día" type="range" min="0" max="1435" step="5" value={sliderMinutes}
+              aria-valuetext={`${time}, ${dayPartLabel}`}
               onChange={(event) => { setTime(clockFromMinutes(Number(event.target.value))); setPlaying(false); }} />
-            <div className="map-timeline-labels"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+            <button type="button" className="map-timeline-play" onClick={() => setPlaying((v) => !v)} aria-label={playing ? "Pausar recorrido" : "Reproducir recorrido"}>{playing ? <IconPause /> : <IconPlay />}</button>
           </div>
-          <div className="map-bottom-left">
-            <span className="map-scale-line" />
-            <span>
-              {solarPhase === "night"
-                ? "NOCHE · SIN SOMBRAS SOLARES"
-                : solarPhase === "twilight"
-                  ? "CREPÚSCULO · SIN SOL DIRECTO"
-                  : solar.elevation <= 2
-                    ? "SOL RASANTE · SOMBRAS MUY LARGAS"
-                    : shadowComponentCount > 0
-                      ? `SOMBRAS ACTIVAS · ${shadowComponentCount.toLocaleString("es-ES")} PIEZAS`
-                      : loadingBuildings
-                        ? "CALCULANDO SOMBRAS…"
-                        : "SIN GEOMETRÍAS DE SOMBRA"}
-            </span>
-          </div>
-          <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap · © IGN/CNIG (CC BY 4.0)</div>
+          {terraceToast && (
+            <div className="terrace-toast" role="status">
+              <span className="terrace-toast-dot" aria-hidden="true" />
+              Los puntos amarillos son bares en los que da el sol. Toca uno para ver hasta qué hora.
+            </div>
+          )}
+          {terracePopup && (
+            <div className="terrace-popup" role="dialog" aria-label={terracePopup.name}>
+              <button type="button" className="terrace-popup-close" aria-label="Cerrar" onClick={() => setTerracePopup(null)}><IconX /></button>
+              <strong><span className="terrace-popup-sun"><IconSun /></span>{terracePopup.name}</strong>
+              <span>{terracePopup.sunUntil ? "Sol hasta las " + new Date(terracePopup.sunUntil).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }) : "Consulta la exposición en la lista de terrazas"}</span>
+              {/* Google Maps por coordenadas exactas, nunca por nombre (a3c1b41). */}
+              <a href={"https://www.google.com/maps/search/?api=1&query=" + terracePopup.lat + "%2C" + terracePopup.lng} target="_blank" rel="noreferrer">Abrir en Google Maps <IconArrowUpRight /></a>
+            </div>
+          )}
+          <div className="map-credit">© OpenFreeMap · © OpenMapTiles · © OpenStreetMap</div>
         </div>
       </section>
 

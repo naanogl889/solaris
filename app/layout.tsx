@@ -10,8 +10,20 @@ export const metadata: Metadata = {
   },
   description: siteDescription,
   applicationName: "SOLARIS",
+  // PWA restaurada de a3c1b41: manifest e iconos propios (rutas generadas
+  // con next/og); se mantienen viewportFit cover y las fuentes de HEAD.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Solaris", statusBarStyle: "default" },
   category: "technology",
-  icons: { icon: "/solaris-mark.svg" },
+  icons: {
+    icon: [
+      { url: "/icon-192-v2", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512-v2", type: "image/png", sizes: "512x512" }
+    ],
+    apple: [
+      { url: "/apple-touch-icon-v2", type: "image/png", sizes: "180x180" }
+    ]
+  },
   openGraph: {
     type: "website",
     locale: "es_ES",

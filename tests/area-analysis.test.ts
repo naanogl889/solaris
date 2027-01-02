@@ -21,6 +21,7 @@ describe("area sunlight analysis",()=>{
   assert.equal(result.terrainUsed,true);
   assert.equal(result.terrainSampleCount,result.groundSampleCount);
   assert.equal(result.terrainCoveragePercent,100);
+  assert.ok(result.terrainRayCoveragePercent<100,"a 600 m raster can cover every sample point but not every 400 m solar ray");
  });
  it("lets a complete LiDAR surface ray override an over-conservative OSM height shadow",()=>{
   const centreLng=-5.9920,centreLat=37.3880;
@@ -49,6 +50,7 @@ describe("area sunlight analysis",()=>{
   assert.ok(withoutTerrain.sunlitNowPercent<100,"OSM geometry should conservatively mark at least part of the area shaded");
   assert.equal(withTerrain.sunlitNowPercent,100,"complete, clear LiDAR surface rays override the simplified OSM prism");
   assert.equal(withTerrain.terrainCoveragePercent,100);
+  assert.equal(withTerrain.terrainRayCoveragePercent,100);
  });
  it("rejects self-crossing polygons rather than reporting false exposure",()=>{
   const originLng=-5.9920,originLat=37.3880;
@@ -60,5 +62,28 @@ describe("area sunlight analysis",()=>{
  it("rejects polygons too small or too large to analyse reliably",()=>{
   assert.equal(analyseAreaSunExposure([[-5.99,37.38],[-5.98999,37.38],[-5.98999,37.38001]],[],new Date("2026-06-21T12:00:00Z")),null);
   assert.equal(analyseAreaSunExposure([[-5.99,37.38],[-5.98,37.38],[-5.98,37.39],[-5.99,37.39]],[],new Date("2026-06-21T12:00:00Z")),null);
+ });
+
+ it("reports vegetation canopy potential separately from solid building shade",()=>{
+  const centreLng=-5.9920,centreLat=37.3880;
+  const metresLng=111320*Math.cos(centreLat*Math.PI/180),metresLat=110574;
+  const coord=(east:number,north:number)=>[centreLng+east/metresLng,centreLat+north/metresLat];
+  const ring=[coord(-8,-8),coord(8,-8),coord(8,8),coord(-8,8)];
+  const projected=lonLatToUtm30(centreLng,centreLat);
+  const grid={ncols:200,nrows:200,xllcorner:projected.x-50,yllcorner:projected.y-50,cellsize:0.5,nodata:-9999,values:new Float32Array(40000).fill(0)};
+  const buildings={...grid,values:new Float32Array(40000).fill(-9999)};
+  const vegetation={...grid,values:new Float32Array(40000).fill(5)};
+  const coverage={...grid,values:new Float32Array(40000).fill(1)};
+  const result=analyseAreaSunExposure(
+   ring,[],new Date("2026-06-21T10:00:00.000Z"),
+   {dtm:grid,dsm:buildings,dsmVegetation:vegetation,coverage}
+  );
+  assert.ok(result);
+  assert.equal(result.terrainResolutionMeters,0.5);
+  assert.equal(result.terrainCoveragePercent,100);
+  assert.equal(result.sunlitNowPercent,100,"vegetation must not be treated as an opaque building wall");
+  assert.ok(result.vegetationShadeNowPercent>0,"canopy interception is reported separately as potential filtered shade");
+  assert.equal(result.vegetationRayCoveragePercent,100,"the test vegetation rays have complete LiDAR coverage");
+  assert.equal(result.vegetationShadeNowPercent,100,"the vegetation shade percentage uses complete vegetation rays as its denominator");
  });
 });

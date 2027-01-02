@@ -605,7 +605,13 @@ export function makeShadowSweepCollection(
     const ring = building.geometry.coordinates[0];
     if (!ring || ring.length < 4) continue;
 
-    const footprint = ring.slice(0, -1);
+    let footprint = ring.slice(0, -1);
+    // Dense OSM outlines add many sweep quads for no visible gain at map
+    // zoom; thin them to at most 16 vertices for the shadow layer only.
+    if (footprint.length > 16) {
+      const step = footprint.length / 16;
+      footprint = Array.from({ length: 16 }, (_, i) => footprint[Math.floor(i * step)]);
+    }
     if (footprint.length < 3 || footprint.some((point) =>
       !Number.isFinite(point[0]) || !Number.isFinite(point[1])
     )) continue;
@@ -625,7 +631,7 @@ export function makeShadowSweepCollection(
       : 0;
     const shadowStart = Math.min(maxShadowLength, minHeight / tangent);
     const shadowEnd = Math.min(maxShadowLength, buildingHeight / tangent);
-    if (!Number.isFinite(shadowEnd) || shadowEnd - shadowStart <= 0.05) continue;
+    if (!Number.isFinite(shadowEnd) || shadowEnd - shadowStart <= 1.5) continue;
 
     const bearingEast = Math.sin(bearing);
     const bearingNorth = Math.cos(bearing);

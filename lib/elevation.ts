@@ -5,7 +5,8 @@ export type ElevationGrid = {
   yllcorner: number;
   cellsize: number;
   nodata: number;
-  values: number[];
+  /** North-to-south row-major samples; typed arrays avoid large 50 cm heap overhead. */
+  values: ArrayLike<number>;
 };
 
 /**
@@ -139,12 +140,15 @@ export function isSurfaceShadowedAtUtm(
   elevationDegrees: number,
   dtm: ElevationGrid,
   dsm: ElevationGrid,
-  maxDistanceMeters = 400
+  maxDistanceMeters = 400,
+  coverage?: ElevationGrid
 ): boolean | null {
   if (!Number.isFinite(elevationDegrees) || elevationDegrees <= 0) return false;
   const ground = sampleElevation(dtm, x, y);
   const localSurface = sampleElevation(dsm, x, y);
-  if (ground === null || localSurface === null) return null;
+  const localCoverage = coverage ? sampleElevation(coverage, x, y) : null;
+  if (ground === null || (coverage && localCoverage === null)) return null;
+  if (localSurface === null && (!coverage || (localCoverage ?? 0) <= 0)) return null;
   // Do not infer a ground shadow merely because the cell contains an object
   // above the sample (for example a bridge deck). The ray must intersect the
   // surface at a positive distance along its path towards the Sun.
@@ -153,16 +157,25 @@ export function isSurfaceShadowedAtUtm(
   const east = Math.sin(azimuth);
   const north = Math.cos(azimuth);
   const tangent = Math.tan(elevationDegrees * Math.PI / 180);
-  const step = Math.max(dsm.cellsize, 5);
+  // Use native 50 cm cells for the third-coverage product and retain the
+  // conservative 5 m step for the legacy first-coverage raster.
+  const step = Math.max(0.5, Math.min(5, dsm.cellsize));
+  const verticalTolerance = Math.max(0.25, Math.min(1.1, dsm.cellsize * 0.35));
 
   let incompleteCoverage = false;
   for (let distance = step; distance <= maxDistanceMeters; distance += step) {
-    const surface = sampleElevation(dsm, x + east * distance, y + north * distance);
+    const sampleX = x + east * distance;
+    const sampleY = y + north * distance;
+    const surface = sampleElevation(dsm, sampleX, sampleY);
     if (surface === null) {
+      if (coverage) {
+        const observed = sampleElevation(coverage, sampleX, sampleY);
+        if (observed !== null && observed > 0) continue;
+      }
       incompleteCoverage = true;
       continue;
     }
-    if (surface > ground + distance * tangent + 1.1) return true;
+    if (surface > ground + distance * tangent + verticalTolerance) return true;
   }
   // Missing cells must not be interpreted as clear sky. The caller then
   // falls back to the OSM building ray test for that sample.
