@@ -11,18 +11,16 @@
  * tocado. Si la carga o la cuota fallan, avisa al padre y este vuelve al
  * mapa sustituto.
  *
- * Fluidez tipo Google Maps (Fase 0.4.6): la luz día/noche va en un shader
- * de postproceso (antes filtro CSS + velo con mezcla sobre todo el canvas,
- * carísimo en móvil), calidad dinámica (resolución y detalle de teselas
- * bajan durante el gesto y se restauran al parar, con techo adaptativo
- * según fps), bucle de render propio que se duerme en reposo, sombras
- * baratas en móvil y apagadas de noche/a gran altura, pinza con zoom
- * proporcional a la distancia entre dedos y alejamiento hasta ver el
- * globo terráqueo completo.
+ * Fluidez tipo Google Maps (Fase 0.4.7): gestos matemáticos 1:1 sin
+ * pick de GPU (lib/cesium-gestures), calidad constante (cambiar la
+ * resolución al tocar redimensionaba el canvas y daba un tirón), luz
+ * día/noche en shader de postproceso, bucle de render que se duerme en
+ * reposo, sombras baratas en móvil y alejamiento hasta ver el globo.
  */
 import { useEffect, useRef } from "react";
 import type * as CesiumType from "cesium";
 import { CESIUM_BASE_URL } from "@/lib/cesium-config";
+import { attachCesiumGestures } from "@/lib/cesium-gestures";
 import { terraceDisplayName, type TerraceResult } from "@/components/terrace-finder";
 
 export type CesiumFocus = { lng: number; lat: number; height?: number; key: number };
@@ -212,20 +210,12 @@ export default function CesiumView(props: Props) {
         });
         viewerRef.current = viewer;
 
-        // Calidad dinámica: en reposo nítido, durante el gesto ligero
-        // (como Google Maps), con techo adaptativo según los fps reales.
-        const idleScaleBase = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 2);
-        const movingScale = mobile ? 0.85 : 1.25;
-        let idleScaleCeiling = idleScaleBase;
-        let moving = false;
+        // Calidad CONSTANTE (Fase 0.4.7): la "dinámica" anterior cambiaba
+        // resolutionScale y el detalle de teselas al empezar y acabar cada
+        // gesto; redimensionar el canvas y recargar teselas en cada toque
+        // se sentía como un tirón. Google Maps no cambia de resolución.
         let tileset: CesiumType.Cesium3DTileset | null = null;
-        const idleSse = mobile ? 24 : 16;
-        const movingSse = mobile ? 48 : 32;
-        const applyQuality = () => {
-          viewer.resolutionScale = moving ? Math.min(movingScale, idleScaleCeiling) : idleScaleCeiling;
-          if (tileset) tileset.maximumScreenSpaceError = moving ? movingSse : idleSse;
-        };
-        viewer.resolutionScale = idleScaleCeiling;
+        viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 2);
         viewer.scene.globe.show = false;
         viewer.scene.globe.enableLighting = true;
         viewer.scene.skyAtmosphere.show = true;
@@ -234,7 +224,7 @@ export default function CesiumView(props: Props) {
         // alcance corto; el aspecto apenas cambia a escala de calle.
         viewer.scene.shadowMap.softShadows = !mobile;
         viewer.scene.shadowMap.size = mobile ? 1024 : 2048;
-        viewer.scene.shadowMap.maximumDistance = mobile ? 1500 : 2500;
+        viewer.scene.shadowMap.maximumDistance = mobile ? 1200 : 2500;
         if (mobile) viewer.scene.postProcessStages.fxaa.enabled = false;
         // HDR + exposición + shader: oscurece la malla de noche (su
         // textura no responde a la luz de la escena).
@@ -294,29 +284,11 @@ export default function CesiumView(props: Props) {
         };
         markActiveRef.current = markActive;
         let frame = 0;
-        let lastRenderAt = 0;
-        let frameMsEma = 16;
-        let lastAdaptAt = performance.now();
         const loop = (now: number) => {
           frame = requestAnimationFrame(loop);
           if (disposed) return;
           if (!interacting && !tilesLoading && now > activeUntil) return;
-          const dt = lastRenderAt ? now - lastRenderAt : 16;
-          lastRenderAt = now;
-          if (interacting && dt < 250) frameMsEma = frameMsEma * 0.9 + dt * 0.1;
           viewer.render();
-          // Techo adaptativo: si el gesto va a tirones, baja la
-          // resolución en reposo; si sobra, la recupera poco a poco.
-          if (interacting && now - lastAdaptAt > 2000) {
-            lastAdaptAt = now;
-            if (frameMsEma > 26 && idleScaleCeiling > 0.9) {
-              idleScaleCeiling = Math.max(0.9, idleScaleCeiling - 0.15);
-              applyQuality();
-            } else if (frameMsEma < 15 && idleScaleCeiling < idleScaleBase) {
-              idleScaleCeiling = Math.min(idleScaleBase, idleScaleCeiling + 0.1);
-              applyQuality();
-            }
-          }
         };
         frame = requestAnimationFrame(loop);
         const resizeObserver = new ResizeObserver(() => {
@@ -378,205 +350,33 @@ export default function CesiumView(props: Props) {
           }
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
-        // Gestos propios: paneo con un dedo anclado al suelo y pinza
-        // con dos dedos (zoom proporcional, giro e inclinación), como
-        // Google Maps. La pinza de Cesium acercaba muy poco por gesto.
-        const canvas = viewer.scene.canvas;
-        const activePointers = new Map<number, { x: number; y: number }>();
-        let panAnchor: CesiumType.Cartesian3 | null = null;
-        let panMoved = 0;
-        let lastShift: CesiumType.Cartesian3 | null = null;
-        let lastShiftAt = 0;
-        let downAt = 0;
-        let lastTapAt = 0;
-        let lastTapPos = { x: 0, y: 0 };
-        let inertiaFrame = 0;
-        let pinch: {
-          dist: number;
-          angle: number;
-          midY: number;
-          anchor: CesiumType.Cartesian3 | null;
-        } | null = null;
-        let qualityTimer = 0;
-        const setMoving = (value: boolean) => {
-          if (value) {
-            window.clearTimeout(qualityTimer);
-            if (!moving) { moving = true; applyQuality(); }
-          } else {
-            window.clearTimeout(qualityTimer);
-            qualityTimer = window.setTimeout(() => {
-              moving = false;
-              applyQuality();
-              markActive(900);
-            }, 280);
+        // Gestos tipo Google Maps (lib/cesium-gestures): paneo 1:1 por
+        // plano matemático sin pick de GPU, pinza 1:1 desde la foto
+        // inicial, inercia por velocidad real. El bloque anterior hacía
+        // pickPosition por pointermove y el mapa iba a tirones.
+        const detachGestures = attachCesiumGestures(Cesium, viewer, {
+          onInteractionChange: (active) => {
+            interacting = active;
+            markActive(active ? 1500 : 900);
           }
-        };
-        const groundAt = (x: number, y: number) => {
-          const rect = canvas.getBoundingClientRect();
-          const pos = new Cesium.Cartesian2(x - rect.left, y - rect.top);
-          return viewer.scene.pickPosition(pos) ?? viewer.camera.pickEllipsoid(pos) ?? null;
-        };
-        const stopInertia = () => { if (inertiaFrame) cancelAnimationFrame(inertiaFrame); inertiaFrame = 0; };
-        const pinchState = () => {
-          const [a, b] = [...activePointers.values()];
-          return {
-            dist: Math.hypot(a.x - b.x, a.y - b.y),
-            angle: Math.atan2(b.y - a.y, b.x - a.x),
-            midX: (a.x + b.x) / 2,
-            midY: (a.y + b.y) / 2
-          };
-        };
-        const onPointerDown = (event: PointerEvent) => {
-          stopInertia();
-          interacting = true;
-          markActive();
-          activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          if (activePointers.size === 1 && event.button === 0 && !event.ctrlKey && !event.shiftKey) {
-            downAt = performance.now();
-            panAnchor = groundAt(event.clientX, event.clientY);
-            panMoved = 0;
-            lastShift = null;
-            if (panAnchor) controller.enableInputs = false;
-          } else if (activePointers.size === 2) {
-            panAnchor = null;
-            controller.enableInputs = false;
-            const state = pinchState();
-            pinch = { ...state, anchor: groundAt(state.midX, state.midY) };
-            setMoving(true);
-          } else {
-            panAnchor = null;
-            pinch = null;
-            controller.enableInputs = true;
-          }
-        };
-        const onPointerMove = (event: PointerEvent) => {
-          if (!activePointers.has(event.pointerId)) return;
-          const prev = activePointers.get(event.pointerId)!;
-          activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-          markActive(700);
-          if (pinch && activePointers.size === 2) {
-            const state = pinchState();
-            const ratio = state.dist / Math.max(1, pinch.dist);
-            // Zoom proporcional a la pinza, amplificado como Google
-            // Maps: separar los dedos al doble acerca mucho más que
-            // antes; cerca del suelo el ancla mantiene la precisión.
-            const anchor = pinch.anchor ?? groundAt(state.midX, state.midY);
-            if (anchor && Math.abs(ratio - 1) > 0.001) {
-              const offset = Cesium.Cartesian3.subtract(viewer.camera.position, anchor, new Cesium.Cartesian3());
-              const distance = Cesium.Cartesian3.magnitude(offset);
-              const target = Math.max(45, Math.min(32000000, distance / Math.pow(ratio, 1.7)));
-              Cesium.Cartesian3.multiplyByScalar(offset, target / distance, offset);
-              viewer.camera.position = Cesium.Cartesian3.add(anchor, offset, new Cesium.Cartesian3());
-            }
-            // Giro con dos dedos e inclinación al desplazarlos en vertical.
-            let angleDelta = state.angle - pinch.angle;
-            if (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
-            if (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
-            const heading = viewer.camera.heading - angleDelta;
-            const pitch = Math.max(
-              Cesium.Math.toRadians(-88),
-              Math.min(Cesium.Math.toRadians(-12), viewer.camera.pitch + (state.midY - pinch.midY) * 0.004)
-            );
-            if (Math.abs(angleDelta) > 0.0005 || Math.abs(state.midY - pinch.midY) > 0.5) {
-              viewer.camera.setView({
-                destination: viewer.camera.position,
-                orientation: { heading, pitch, roll: 0 }
-              });
-            }
-            pinch = { ...state, anchor };
-            return;
-          }
-          if (!panAnchor || activePointers.size !== 1) return;
-          panMoved += Math.hypot(event.clientX - prev.x, event.clientY - prev.y);
-          if (panMoved < 3) return;
-          setMoving(true);
-          const current = groundAt(event.clientX, event.clientY);
-          if (!current) return;
-          const shift = Cesium.Cartesian3.subtract(panAnchor, current, new Cesium.Cartesian3());
-          // Sin componente vertical: deslizar, no hundir ni elevar.
-          const up = Cesium.Cartesian3.normalize(viewer.camera.positionWC, new Cesium.Cartesian3());
-          const vertical = Cesium.Cartesian3.multiplyByScalar(up, Cesium.Cartesian3.dot(shift, up), new Cesium.Cartesian3());
-          Cesium.Cartesian3.subtract(shift, vertical, shift);
-          viewer.camera.position = Cesium.Cartesian3.add(viewer.camera.position, shift, new Cesium.Cartesian3());
-          lastShift = shift;
-          lastShiftAt = performance.now();
-        };
-        const onPointerUp = (event: PointerEvent) => {
-          activePointers.delete(event.pointerId);
-          if (activePointers.size < 2) pinch = null;
-          if (activePointers.size === 0) {
-            interacting = false;
-            controller.enableInputs = true;
-            setMoving(false);
-            markActive(1200);
-            // Doble toque: acercar al doble hacia el punto, como Google.
-            const now = performance.now();
-            if (panMoved < 8 && now - downAt < 300) {
-              if (now - lastTapAt < 380 && Math.hypot(event.clientX - lastTapPos.x, event.clientY - lastTapPos.y) < 48) {
-                const ground = groundAt(event.clientX, event.clientY);
-                if (ground) {
-                  const toGround = Cesium.Cartesian3.subtract(ground, viewer.camera.position, new Cesium.Cartesian3());
-                  const distance = Cesium.Cartesian3.magnitude(toGround);
-                  if (distance > 90) {
-                    const step = Cesium.Cartesian3.multiplyByScalar(toGround, 0.62, new Cesium.Cartesian3());
-                    viewer.camera.position = Cesium.Cartesian3.add(viewer.camera.position, step, new Cesium.Cartesian3());
-                  }
-                }
-                lastTapAt = 0;
-              } else {
-                lastTapAt = now;
-                lastTapPos = { x: event.clientX, y: event.clientY };
-              }
-            }
-            // Inercia: sigue deslizando y frena, como Google Maps.
-            if (panAnchor && lastShift && performance.now() - lastShiftAt < 90) {
-              interacting = true;
-              setMoving(true);
-              let velocity = Cesium.Cartesian3.clone(lastShift);
-              const glide = () => {
-                velocity = Cesium.Cartesian3.multiplyByScalar(velocity, 0.92, velocity);
-                if (Cesium.Cartesian3.magnitude(velocity) < 0.15 || disposed) {
-                  inertiaFrame = 0;
-                  interacting = false;
-                  setMoving(false);
-                  return;
-                }
-                viewer.camera.position = Cesium.Cartesian3.add(viewer.camera.position, velocity, new Cesium.Cartesian3());
-                markActive(400);
-                inertiaFrame = requestAnimationFrame(glide);
-              };
-              inertiaFrame = requestAnimationFrame(glide);
-            }
-            panAnchor = null;
-            lastShift = null;
-          }
-        };
-        const onWheel = () => { setMoving(true); markActive(900); window.setTimeout(() => setMoving(false), 350); };
-        canvas.addEventListener("pointerdown", onPointerDown);
-        canvas.addEventListener("pointermove", onPointerMove);
-        canvas.addEventListener("pointerup", onPointerUp);
-        canvas.addEventListener("pointercancel", onPointerUp);
-        canvas.addEventListener("wheel", onWheel, { passive: true });
+        });
+        const onWheel = () => markActive(900);
+        viewer.scene.canvas.addEventListener("wheel", onWheel, { passive: true });
         panCleanupRef.current = () => {
-          stopInertia();
+          detachGestures();
           cancelAnimationFrame(frame);
           resizeObserver.disconnect();
-          window.clearTimeout(qualityTimer);
-          canvas.removeEventListener("pointerdown", onPointerDown);
-          canvas.removeEventListener("pointermove", onPointerMove);
-          canvas.removeEventListener("pointerup", onPointerUp);
-          canvas.removeEventListener("pointercancel", onPointerUp);
-          canvas.removeEventListener("wheel", onWheel);
+          viewer.scene.canvas.removeEventListener("wheel", onWheel);
         };
 
         // Malla fotorrealista de Google vía Cesium ion.
         tileset = await Cesium.createGooglePhotorealistic3DTileset();
         if (disposed) return;
         tileset.shadows = Cesium.ShadowMode.ENABLED;
-        tileset.maximumScreenSpaceError = idleSse;
-        tileset.dynamicScreenSpaceError = true;
-        tileset.dynamicScreenSpaceErrorDensity = 0.00278;
-        tileset.dynamicScreenSpaceErrorFactor = 4;
+        // Detalle constante: el SSE dinámico/foveado cambiaba el nivel
+        // de tesela al mover y la malla "respiraba" con popping.
+        tileset.maximumScreenSpaceError = mobile ? 32 : 16;
+        tileset.dynamicScreenSpaceError = false;
         // Saltar niveles de detalle: llega antes a la tesela buena sin
         // descargar todas las intermedias (clave al acercar/alejar).
         tileset.skipLevelOfDetail = true;
@@ -584,8 +384,7 @@ export default function CesiumView(props: Props) {
         tileset.skipScreenSpaceErrorFactor = 16;
         tileset.skipLevels = 1;
         tileset.cullRequestsWhileMoving = true;
-        tileset.foveatedScreenSpaceError = true;
-        tileset.foveatedConeSize = 0.1;
+        tileset.foveatedScreenSpaceError = false;
         if (mobile) {
           // Caché contenida: menos presión de memoria en el móvil.
           tileset.cacheBytes = 268435456;
