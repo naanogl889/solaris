@@ -1943,7 +1943,6 @@ h1 em { color: #8b693f; }
 /* Vista fotorrealista Cesium/Google (mapa principal con token) */
 .cesium-view { position: absolute; inset: 0; z-index: 1; }
 .cesium-canvas, .cesium-canvas .cesium-widget, .cesium-canvas canvas { width: 100%; height: 100%; display: block; touch-action: none; }
-.cesium-warmth { position: absolute; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(120% 90% at 50% 88%, rgba(255,122,26,.95) 0%, rgba(255,166,66,.55) 42%, rgba(255,196,110,0) 78%); transition: opacity .6s ease; }
 .cesium-credit { position: absolute; left: 8px; bottom: 52px; z-index: 3; max-width: 62%; font-size: 9px; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px rgba(0,0,0,.7); pointer-events: none; }
 .cesium-credit a { color: inherit; pointer-events: auto; }
 .cesium-view .cesium-credit-textContainer { display: inline; }
@@ -1951,3 +1950,55 @@ h1 em { color: #8b693f; }
 .photoreal-notice a { color: #ffd98a; font-weight: 600; }
 .photoreal-notice button { margin-left: auto; background: transparent; border: 0; color: inherit; cursor: pointer; padding: 2px; }
 @media (min-width: 761px) { .photoreal-notice { left: auto; right: 14px; width: 380px; bottom: 110px; } .cesium-credit { bottom: 64px; } }
+
+/* Panel móvil a pantalla completa (2027-01-02): el CTA abre el
+   desplegable, no busca; todo (localización, fecha/hora y Encuentra
+   una terraza) cabe sin scroll en 390×844 y 360×800. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .control-panel {
+    left: 0; right: 0; bottom: 0; top: 0;
+    height: 100dvh; max-height: none; border-radius: 0; border: 0;
+    transform: translateY(calc(100dvh - 88px));
+  }
+  .control-panel.mobile-panel-open { transform: translateY(0); }
+  .mobile-sheet-toggle { height: 72px; padding: calc(14px + env(safe-area-inset-top)) 14px 6px 17px; border-radius: 0; }
+  .mobile-panel-open .control-panel-content {
+    max-height: none; flex: 1; overflow: hidden;
+    padding: 2px 16px max(10px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column;
+  }
+  .mobile-panel-open .point-check-card,
+  .mobile-panel-open .data-status,
+  .mobile-panel-open .panel-disclaimer,
+  .mobile-panel-open .terrace-results-list,
+  .mobile-panel-open .terrace-results-header,
+  .mobile-panel-open .terrace-data-note,
+  .mobile-panel-open .terrace-no-match,
+  .mobile-panel-open .step-note { display: none; }
+  .mobile-panel-open .panel-section { padding-bottom: 9px; margin-bottom: 9px; }
+  .mobile-panel-open .section-heading { margin-bottom: 7px; font-size: 11px; }
+  .mobile-panel-open .search-form { height: 46px; }
+  .mobile-panel-open .location-current { margin-top: 6px; min-height: 30px; }
+  .mobile-panel-open .location-current button { min-height: 32px; }
+  .mobile-panel-open .field-label { margin-bottom: 4px; font-size: 9px; }
+  .mobile-panel-open .date-field { height: 44px; }
+  .mobile-panel-open .time-field-header { margin-top: 7px; }
+  .mobile-panel-open .time-field-header .text-button { min-height: 30px; }
+  .mobile-panel-open .time-value-row strong { font-size: 26px; }
+  .mobile-panel-open .time-slider { height: 24px; margin: 2px 0 2px; }
+  .mobile-panel-open .solar-moments { margin-top: 8px; gap: 6px; }
+  .mobile-panel-open .solar-moment { min-height: 44px; padding: 6px 8px; }
+  .mobile-panel-open .timeline-actions { margin-top: 8px; }
+  .mobile-panel-open .play-button { min-height: 40px; }
+  .mobile-panel-open .terrace-finder-card { padding-bottom: 0; margin-bottom: 0; }
+  .mobile-panel-open .terrace-finder-heading { margin-bottom: 7px; }
+  .mobile-panel-open .terrace-finder-heading small { display: none; }
+  .mobile-panel-open .terrace-filter-label { margin-bottom: 4px; font-size: 9px; }
+  .mobile-panel-open .terrace-exposure-options button { min-height: 40px; }
+  .mobile-panel-open .terrace-filter-row { margin-top: 8px; gap: 8px; }
+  .mobile-panel-open .terrace-filter-group select { height: 40px; }
+  .mobile-panel-open .terrace-mode-options button { min-height: 40px; }
+  .mobile-panel-open .terrace-moment-note { margin: 6px 0; font-size: 10.5px; }
+  .mobile-panel-open .terrace-search-button { min-height: 50px; font-size: 14px; }
+  .mobile-panel-open .terrace-search-message { margin-top: 6px; font-size: 11px; }
+}

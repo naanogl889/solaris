@@ -313,13 +313,15 @@ export default function SolarisExperience() {
   const [terraceSearchSignal, setTerraceSearchSignal] = useState(0);
   // Centro visible del mapa: la búsqueda de terrazas es «en esta zona».
   const [mapCenter, setMapCenter] = useState(SEVILLE);
+  const mapCenterRef = useRef(SEVILLE);
+  mapCenterRef.current = mapCenter;
   // Vista fotorrealista Cesium/Google: mapa principal con token; MapLibre
   // queda como sustituto (interruptor o automático si falta/falla).
   const [photoreal, setPhotoreal] = useState(() => hasCesiumToken());
   const [photorealNotice, setPhotorealNotice] = useState("");
   const [cesiumFocus, setCesiumFocus] = useState<CesiumFocus>({ ...SEVILLE, key: 0 });
-  const focusCesium = (lng: number, lat: number) =>
-    setCesiumFocus((current) => ({ lng, lat, key: current.key + 1 }));
+  const focusCesium = (lng: number, lat: number, height?: number) =>
+    setCesiumFocus((current) => ({ lng, lat, height, key: current.key + 1 }));
   const togglePhotoreal = () => {
     if (!photoreal && !hasCesiumToken()) {
       setPhotorealNotice("Falta tu token gratuito de Cesium ion para la vista fotorrealista. Mientras tanto manda el mapa sustituto.");
@@ -376,6 +378,10 @@ export default function SolarisExperience() {
   }, [playing]);
 
   useEffect(() => {
+    // Sustituto perezoso: con la vista fotorrealista mandando, MapLibre
+    // ni se inicializa (dos mapas WebGL a la vez robaban fluidez y
+    // batería). Al apagar Cesium se crea aquí, centrado donde estabas.
+    if (photoreal) return;
     let disposed = false;
     let activeMap: MapLibreMap | null = null;
     let lastFetchCenter: { lng: number; lat: number } | null = null;
@@ -401,14 +407,17 @@ export default function SolarisExperience() {
           // Positron basemap and the 3D building layer. Mixing independent
           // CARTO and OpenFreeMap footprints caused doubled/misaligned edges.
           style: OPENFREEMAP_STYLE_URL,
-          center: [SEVILLE.lng, SEVILLE.lat],
+          center: [mapCenterRef.current.lng, mapCenterRef.current.lat],
           zoom: 16.2,
           pitch: 45,
           bearing: 0,
           maxPitch: 60,
-          minZoom: 10.5,
+          // Alejar hasta ver el mundo entero, como en Cesium.
+          minZoom: 1.5,
+          maxZoom: 20,
+          fadeDuration: 0,
           // En móvil, limitar el pixelRatio evita renderizar a 3x sin ganancia visible.
-          pixelRatio: Math.min(window.devicePixelRatio || 1, window.innerWidth <= 760 ? 2 : 2.5),
+          pixelRatio: Math.min(window.devicePixelRatio || 1, window.innerWidth <= 760 ? 1.75 : 2.5),
           // La atribución propia (.map-credit) ya cubre las fuentes; la de
           // MapLibre duplicaba y tapaba la línea temporal en móvil.
           attributionControl: false
@@ -543,9 +552,9 @@ export default function SolarisExperience() {
           // Marcador de la ubicación del teléfono/navegador (solo cliente).
           map.addSource("solaris-user-location", { type: "geojson", data: EMPTY_GEOJSON as never });
           map.addLayer({ id: "solaris-user-location-halo", type: "circle", source: "solaris-user-location",
-            paint: { "circle-color": "#1f6fe5", "circle-opacity": 0.18, "circle-radius": 15, "circle-stroke-color": "#1f6fe5", "circle-stroke-width": 1, "circle-stroke-opacity": 0.45 } });
+            paint: { "circle-color": "#1a73e8", "circle-opacity": 0.16, "circle-radius": 16, "circle-stroke-color": "#1a73e8", "circle-stroke-width": 1.5, "circle-stroke-opacity": 0.45 } });
           map.addLayer({ id: "solaris-user-location-dot", type: "circle", source: "solaris-user-location",
-            paint: { "circle-color": "#1f6fe5", "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
+            paint: { "circle-color": "#1a73e8", "circle-radius": 8, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3.5 } });
 
           // Marcadores de terrazas (source/layer de a3c1b41).
           map.addSource("solaris-terraces", {
@@ -557,16 +566,16 @@ export default function SolarisExperience() {
             type: "circle",
             source: "solaris-terraces",
             paint: {
-              "circle-radius": ["case", ["boolean", ["get", "selected"], false], 10, 7],
+              "circle-radius": ["case", ["boolean", ["get", "selected"], false], 11, 8],
               "circle-color": [
                 "match", ["get", "exposure"],
-                "sun", "#d9a255",
-                "shade", "#547d8c",
-                "mixed", "#a78e5d",
+                "sun", "#f2b544",
+                "shade", "#5b8aa0",
+                "mixed", "#c2a15c",
                 "#8b9990"
               ],
               "circle-stroke-color": "#fffefa",
-              "circle-stroke-width": 2.5,
+              "circle-stroke-width": 3,
               "circle-opacity": 0.98
             }
           } as never);
@@ -806,7 +815,7 @@ export default function SolarisExperience() {
       activeMap?.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [photoreal]);
 
   useEffect(() => {
     if (!loadBuildingsRef.current) return;
@@ -818,9 +827,10 @@ export default function SolarisExperience() {
     const map = mapRef.current;
     const buildingsChanged = prevBuildingsRef.current !== buildings;
     prevBuildingsRef.current = buildings;
+    if (photoreal) return;
     if (map && map.getStyle()) { applySolarLighting(map, solar); applyDayNight(map, solar, buildingsChanged); }
     redrawShadowRasterRef.current?.();
-  }, [buildings, solar]);
+  }, [buildings, solar, photoreal]);
 
   useEffect(() => {
     buildingDisplayModeRef.current?.(buildingModeRef.current);
@@ -885,7 +895,7 @@ export default function SolarisExperience() {
       element.type = "button";
       element.className = "search-pin-marker";
       element.setAttribute("aria-label", searchPin.name);
-      element.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 43S3 29.6 3 17.2C3 8.9 9.3 2 17 2s14 6.9 14 15.2C31 29.6 17 43 17 43Z" fill="#ea4335" stroke="#b31412" stroke-width="1.5"/><circle cx="17" cy="17" r="6" fill="#7a0c0a"/></svg>';
+      element.innerHTML = '<svg width="36" height="47" viewBox="0 0 34 44" aria-hidden="true"><ellipse cx="17" cy="42.4" rx="6.5" ry="1.6" fill="rgba(0,0,0,0.35)"/><path d="M17 43S3 29.6 3 17.2C3 8.9 9.3 2 17 2s14 6.9 14 15.2C31 29.6 17 43 17 43Z" fill="#ea4335" stroke="#b31412" stroke-width="1.5"/><circle cx="17" cy="17" r="6" fill="#7a0c0a"/></svg>';
       element.addEventListener("click", (event) => {
         event.stopPropagation();
         setSearchPinCardOpen(true);
@@ -938,9 +948,11 @@ export default function SolarisExperience() {
   };
 
   const goToPlace = (lat: number, lng: number, name: string, address = "") => {
-    if (!mapRef.current) { setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos."); return; }
-    mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
-    focusCesium(lng, lat);
+    if (!photoreal && !mapRef.current) { setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos."); return; }
+    // Máximo zoom útil al buscar: lo más cerca posible viendo el pin y
+    // un mínimo de contexto, sin meterse dentro de los edificios.
+    mapRef.current?.flyTo({ center: [lng, lat], zoom: 19.6, pitch: 55, bearing: 0, duration: 1400 });
+    focusCesium(lng, lat, 150);
     setSearchPin({ name, address, lng, lat });
     setSearchPinCardOpen(true);
     setTerracePopup(null);
@@ -1232,7 +1244,7 @@ export default function SolarisExperience() {
               else if (delta > 36) setMobilePanelOpen(false);
             }}>
             <span className="mobile-sheet-grabber" aria-hidden="true" />
-            <button type="button" className="mobile-sheet-main" onClick={searchSunnyTerraces}
+            <button type="button" className="mobile-sheet-main" onClick={() => setMobilePanelOpen(true)}
               aria-label="Toca para buscar una terraza al sol">
               <span className="mobile-sheet-summary">
                 <strong>{time} · {placeName}</strong>

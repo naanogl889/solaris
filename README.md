@@ -4,6 +4,15 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 ## Estado actual
 
+**Fase 0.4.6 — Fluidez Google Maps, globo terráqueo, zoom proporcional y marcadores (2027-01-02).**
+
+- **Fluidez**: la luz día/noche pasa del filtro CSS + velo con mezcla (repintado de pantalla entera por frame) a un shader de postproceso en GPU; calidad dinámica (resolución 0,85 y detalle de teselas menor durante el gesto, nítido al parar, techo adaptativo según fps); bucle de render propio que se duerme en reposo; sombras móviles sin suavizado PCF, apagadas de noche y a gran altura; teselas con salto de niveles de detalle y caché contenida; MapLibre ya no se inicializa debajo de Cesium (sustituto perezoso, se crea al apagar la vista fotorrealista centrado donde estabas).
+- **Globo terráqueo**: alejar hasta ver la bola del mundo completa en Cesium (globo Natural Earth con luz solar a gran altura; malla Google a ras de suelo) y minZoom mundial en MapLibre.
+- **Zoom proporcional**: pinza propia tipo Google Maps (zoom según distancia entre dedos, amplificado; giro e inclinación con dos dedos), rueda más sensible y doble toque al doble; de calle a globo en pocas pinzas.
+- **Marcadores**: terrazas amarillas/azules, punto de ubicación azul y pin rojo con borde blanco, sombra y tamaño legible en ambos mapas, anclados sin flotar.
+- **Panel móvil a pantalla completa**: el CTA «Toca para buscar una terraza al sol» abre el desplegable ocupando toda la pantalla (ya no busca directamente); localización, fecha/hora y Encuentra una terraza caben sin scroll en 390×844 y 360×800, y la búsqueda se lanza desde el botón del panel.
+- **Búsqueda a máximo zoom**: al elegir un resultado vuela lo más cerca posible viendo el pin (Cesium 150 m, MapLibre zoom 19,6), manteniendo la tarjeta.
+
 **Fase 0.4.5 — Movilidad Google Maps, luz día/noche y pin rojo de búsqueda (2027-01-02).**
 
 Auditoría móvil de la vista fotorrealista a petición de Javier:
