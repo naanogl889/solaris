@@ -144,7 +144,7 @@ export async function fetchGoogleSuggestions(
 export async function resolveGoogleSuggestion(
   suggestion: PlaceSuggestion,
   center: { lat: number; lng: number }
-): Promise<{ lat: number; lng: number; name: string }> {
+): Promise<{ lat: number; lng: number; name: string; address: string }> {
   const prediction = suggestion.googlePrediction as GooglePlacePrediction | undefined;
   if (!prediction) throw new Error("Sugerencia de Google no válida.");
   const place = prediction.toPlace();
@@ -157,7 +157,7 @@ export async function resolveGoogleSuggestion(
   const lng = typeof location.lng === "function" ? location.lng() : location.lng;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error("Coordenadas de Google no válidas.");
   void distanceMeters(center.lat, center.lng, lat, lng);
-  return { lat, lng, name: place.displayName || suggestion.mainText };
+  return { lat, lng, name: place.displayName || suggestion.mainText, address: place.formattedAddress || suggestion.secondaryText || "" };
 }
 
 /**

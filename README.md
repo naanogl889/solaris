@@ -4,6 +4,15 @@ SOLARIS es un visor geoespacial para explorar cómo incide el sol y cómo se pro
 
 ## Estado actual
 
+**Fase 0.4.5 — Movilidad Google Maps, luz día/noche y pin rojo de búsqueda (2027-01-02).**
+
+Auditoría móvil de la vista fotorrealista a petición de Javier:
+
+- **Movilidad tipo Google Maps**: un dedo desplaza el mapa anclado al suelo (antes Cesium orbitaba alrededor del centro y costaba moverse), pinza acerca/aleja e inclina, doble toque acerca al punto, inercia suave al soltar y render continuo (sin tirones de `requestRenderMode`).
+- **Punto de ubicación fijo**: pegado al suelo de la malla con halo de precisión GPS; antes flotaba a 20 m y parecía moverse con el mapa por parallax. Marcadores de terrazas también anclados (2 m).
+- **Luz según la hora**: de noche la malla se oscurece de verdad (exposición HDR + filtro de brillo; su textura no responde a la luz de la escena y se quedaba como de día), amanecer/atardecer cálidos anaranjados (atmósfera, niebla y velo cálido), día claro. Sincronizado con la barra de hora.
+- **Pin rojo de búsqueda**: al elegir un bar/calle/lugar del buscador, pin estilo Google Maps en las coordenadas exactas en ambos mapas, con tarjeta al llegar y al tocarlo (nombre, dirección, sol/sombra a la hora elegida y «Abrir en Google Maps» por coordenadas). Cerrar la tarjeta no borra el pin.
+
 **Fase 0.4.4 — Vista fotorrealista Cesium/Google como mapa principal (2027-01-02).**
 
 Javier vio Solana (CesiumJS + Google Photorealistic 3D Tiles) y pidió ese mapa como principal, con el actual de sustituto, sin pagar:

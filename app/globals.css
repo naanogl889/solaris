@@ -1858,6 +1858,10 @@ h1 em { color: #8b693f; }
   background: none; border: 0; cursor: pointer; color: #737b70;
 }
 .terrace-result-links a { display: inline-flex; align-items: center; gap: 3px; }
+.search-pin-marker { background: none; border: 0; padding: 0; cursor: pointer; line-height: 0; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); }
+.search-pin-dot { width: 11px; height: 11px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #ea4335; border: 1.5px solid #b31412; flex: 0 0 auto; }
+.search-pin-card .search-pin-address { font-size: 12.5px; color: #5d6a61; font-weight: 500; }
+.search-pin-remove { margin-top: 7px; background: none; border: 0; color: #8a948c; font-size: 12px; cursor: pointer; text-decoration: underline; }
 /* El comprobador de punto queda debajo, pequeño: terrazas protagonista. */
 .point-check-compact { padding: 11px 13px; margin-bottom: 14px; }
 .point-check-compact p { font-size: 9.5px; }
@@ -1939,6 +1943,7 @@ h1 em { color: #8b693f; }
 /* Vista fotorrealista Cesium/Google (mapa principal con token) */
 .cesium-view { position: absolute; inset: 0; z-index: 1; }
 .cesium-canvas, .cesium-canvas .cesium-widget, .cesium-canvas canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.cesium-warmth { position: absolute; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: soft-light; background: radial-gradient(120% 90% at 50% 88%, rgba(255,122,26,.95) 0%, rgba(255,166,66,.55) 42%, rgba(255,196,110,0) 78%); transition: opacity .6s ease; }
 .cesium-credit { position: absolute; left: 8px; bottom: 52px; z-index: 3; max-width: 62%; font-size: 9px; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px rgba(0,0,0,.7); pointer-events: none; }
 .cesium-credit a { color: inherit; pointer-events: auto; }
 .cesium-view .cesium-credit-textContainer { display: inline; }

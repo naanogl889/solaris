@@ -303,6 +303,12 @@ export default function SolarisExperience() {
   const [selectedTerraceId, setSelectedTerraceId] = useState<string | null>(null);
   const [terraceToast, setTerraceToast] = useState(false);
   const [terracePopup, setTerracePopup] = useState<{ id?: string; name: string; sunUntil: string; lng: number; lat: number } | null>(null);
+  // Pin rojo de búsqueda (estilo Google Maps): queda anclado en las
+  // coordenadas exactas hasta nueva búsqueda o hasta quitarlo; cerrar
+  // su tarjeta no lo borra, tocarlo la reabre.
+  const [searchPin, setSearchPin] = useState<{ name: string; address: string; lng: number; lat: number } | null>(null);
+  const [searchPinCardOpen, setSearchPinCardOpen] = useState(false);
+  const searchPinMarkerRef = useRef<{ remove: () => void } | null>(null);
   const terraceToastTimerRef = useRef<number | null>(null);
   const [terraceSearchSignal, setTerraceSearchSignal] = useState(0);
   // Centro visible del mapa: la búsqueda de terrazas es «en esta zona».
@@ -537,7 +543,7 @@ export default function SolarisExperience() {
           // Marcador de la ubicación del teléfono/navegador (solo cliente).
           map.addSource("solaris-user-location", { type: "geojson", data: EMPTY_GEOJSON as never });
           map.addLayer({ id: "solaris-user-location-halo", type: "circle", source: "solaris-user-location",
-            paint: { "circle-color": "#1f6fe5", "circle-opacity": 0.22, "circle-radius": 22, "circle-stroke-color": "#1f6fe5", "circle-stroke-width": 1, "circle-stroke-opacity": 0.45 } });
+            paint: { "circle-color": "#1f6fe5", "circle-opacity": 0.18, "circle-radius": 15, "circle-stroke-color": "#1f6fe5", "circle-stroke-width": 1, "circle-stroke-opacity": 0.45 } });
           map.addLayer({ id: "solaris-user-location-dot", type: "circle", source: "solaris-user-location",
             paint: { "circle-color": "#1f6fe5", "circle-radius": 7, "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 } });
 
@@ -866,6 +872,32 @@ export default function SolarisExperience() {
     } as never);
   }, [terraceMapResults, selectedTerraceId, mapReady]);
 
+  // Pin rojo de búsqueda en el sustituto MapLibre, anclado por la punta
+  // a las coordenadas exactas; tocarlo reabre su tarjeta.
+  useEffect(() => {
+    let cancelled = false;
+    searchPinMarkerRef.current?.remove();
+    searchPinMarkerRef.current = null;
+    if (!searchPin || !mapRef.current || mapReady === 0) return;
+    void import("maplibre-gl").then((maplibre) => {
+      if (cancelled || !mapRef.current) return;
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = "search-pin-marker";
+      element.setAttribute("aria-label", searchPin.name);
+      element.innerHTML = '<svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 43S3 29.6 3 17.2C3 8.9 9.3 2 17 2s14 6.9 14 15.2C31 29.6 17 43 17 43Z" fill="#ea4335" stroke="#b31412" stroke-width="1.5"/><circle cx="17" cy="17" r="6" fill="#7a0c0a"/></svg>';
+      element.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setSearchPinCardOpen(true);
+        setTerracePopup(null);
+      });
+      searchPinMarkerRef.current = new maplibre.Marker({ element, anchor: "bottom" })
+        .setLngLat([searchPin.lng, searchPin.lat])
+        .addTo(mapRef.current);
+    });
+    return () => { cancelled = true; };
+  }, [searchPin, mapReady]);
+
   // Si el nombre de Google llega tras abrir el popup, se actualiza en sitio.
   useEffect(() => {
     setTerracePopup((popup) => {
@@ -905,10 +937,13 @@ export default function SolarisExperience() {
     setTerraceToast(false);
   };
 
-  const goToPlace = (lat: number, lng: number, name: string) => {
+  const goToPlace = (lat: number, lng: number, name: string, address = "") => {
     if (!mapRef.current) { setMapMessage("El mapa todavía se está inicializando. Vuelve a intentarlo en unos segundos."); return; }
     mapRef.current.flyTo({ center: [lng, lat], zoom: 17.2, pitch: 48, bearing: 0, duration: 1300 });
     focusCesium(lng, lat);
+    setSearchPin({ name, address, lng, lat });
+    setSearchPinCardOpen(true);
+    setTerracePopup(null);
     setPlaceName(name);
     setSelectedLocation({ lat, lng });
     setSelectedPoint({ lng, lat });
@@ -927,14 +962,14 @@ export default function SolarisExperience() {
       setSearching(true);
       try {
         const resolved = await resolveGoogleSuggestion(suggestion, { lat: center.lat, lng: center.lng });
-        goToPlace(resolved.lat, resolved.lng, resolved.name);
+        goToPlace(resolved.lat, resolved.lng, resolved.name, resolved.address);
       } catch {
         setSearchStatus("Google no ha podido abrir ese lugar. Prueba otra sugerencia.");
       } finally { setSearching(false); }
       return;
     }
     if (suggestion.lat !== undefined && suggestion.lng !== undefined) {
-      goToPlace(suggestion.lat, suggestion.lng, suggestion.mainText);
+      goToPlace(suggestion.lat, suggestion.lng, suggestion.mainText, suggestion.secondaryText);
     }
   };
 
@@ -1438,6 +1473,9 @@ export default function SolarisExperience() {
               terraces={terraceMapResults}
               selectedTerraceId={selectedTerraceId}
               userLocation={userLocation}
+              lighting={solarVisual}
+              searchPin={searchPin}
+              onSearchPinTap={() => { setSearchPinCardOpen(true); setTerracePopup(null); }}
               onCenterChange={(center) => setMapCenter((current) =>
                 Math.hypot(center.lng - current.lng, center.lat - current.lat) > 0.0004 ? center : current)}
               onTerraceTap={(result) => {
@@ -1515,6 +1553,16 @@ export default function SolarisExperience() {
               <span>{terracePopup.sunUntil ? "Sol hasta las " + new Date(terracePopup.sunUntil).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }) : "Consulta la exposición en la lista de terrazas"}</span>
               {/* Google Maps por coordenadas exactas, nunca por nombre (a3c1b41). */}
               <a href={"https://www.google.com/maps/search/?api=1&query=" + terracePopup.lat + "%2C" + terracePopup.lng} target="_blank" rel="noreferrer">Abrir en Google Maps <IconArrowUpRight /></a>
+            </div>
+          )}
+          {searchPin && searchPinCardOpen && (
+            <div className="terrace-popup search-pin-card" role="dialog" aria-label={searchPin.name}>
+              <button type="button" className="terrace-popup-close" aria-label="Cerrar tarjeta" onClick={() => setSearchPinCardOpen(false)}><IconX /></button>
+              <strong><span className="search-pin-dot" aria-hidden="true" />{searchPin.name}</strong>
+              {searchPin.address && <span className="search-pin-address">{searchPin.address}</span>}
+              <span>{selectedPointShade ? selectedPointShade.title + " a las " + time : "Toca el pin para ver el sol aquí"}</span>
+              <a href={"https://www.google.com/maps/search/?api=1&query=" + searchPin.lat + "%2C" + searchPin.lng} target="_blank" rel="noreferrer">Abrir en Google Maps <IconArrowUpRight /></a>
+              <button type="button" className="search-pin-remove" onClick={() => { setSearchPin(null); setSearchPinCardOpen(false); }}>Quitar pin</button>
             </div>
           )}
           {photorealNotice && (
