@@ -15,9 +15,14 @@
  * pick de GPU (lib/cesium-gestures), calidad constante (cambiar la
  * resolución al tocar redimensionaba el canvas y daba un tirón), luz
  * día/noche en shader de postproceso, bucle de render que se duerme en
- * reposo, sombras baratas en móvil y alejamiento hasta ver el globo.
+ * reposo y alejamiento hasta ver el globo. Fase 0.4.12 (tirones en
+ * el iPhone de Javier): en móvil sin sombras dinámicas (la malla ya
+ * las trae cocidas y el shadow map la dibujaba dos veces), sin HDR
+ * ni MSAA, resolución 1, brújula imperativa sin re-render React por
+ * frame, y teselas progresivas sin saltar niveles ni cancelar
+ * peticiones al mover (eso era el popping al parar).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type * as CesiumType from "cesium";
 import { CESIUM_BASE_URL } from "@/lib/cesium-config";
 import { attachCesiumGestures } from "@/lib/cesium-gestures";
@@ -39,7 +44,8 @@ function applyLighting(
   viewer: CesiumType.Viewer,
   Cesium: typeof CesiumType,
   stage: CesiumType.PostProcessStage | null,
-  lighting: Lighting
+  lighting: Lighting,
+  shadowsAllowed = true
 ) {
   const darkness = Math.max(0, Math.min(1, lighting.darkness));
   const warmth = Math.max(0, Math.min(1, lighting.warmth * 4));
@@ -62,7 +68,11 @@ function applyLighting(
   if (viewer.scene.sun) viewer.scene.sun.show = darkness < 0.75;
   if (viewer.scene.moon) viewer.scene.moon.show = darkness >= 0.55;
   // De noche las sombras no se ven: apagarlas ahorra un pase entero.
-  viewer.shadows = darkness < 0.6;
+  // En móvil las sombras dinámicas están apagadas del todo (Fase
+  // 0.4.12): la malla de Google ya trae las sombras cocidas en su
+  // textura y el shadow map obligaba a dibujar la malla dos veces
+  // por frame, la causa principal de los tirones en el iPhone.
+  viewer.shadows = shadowsAllowed && darkness < 0.6;
 }
 
 const LIGHTING_SHADER = `
@@ -145,7 +155,10 @@ export default function CesiumView(props: Props) {
   const lightingStageRef = useRef<CesiumType.PostProcessStage | null>(null);
   const panCleanupRef = useRef<(() => void) | null>(null);
   const gestureHandleRef = useRef<{ resetNorth: () => void; zoomBy: (factor: number) => void } | null>(null);
-  const [headingDeg, setHeadingDeg] = useState(0);
+  // Brújula imperativa: actualizarla con setState en cada cambio de
+  // cámara re-renderizaba React en cada frame al girar (tirones).
+  const compassRef = useRef<HTMLButtonElement | null>(null);
+  const compassNeedleRef = useRef<SVGSVGElement | null>(null);
   const lastFocusKeyRef = useRef(-1);
   const markActiveRef = useRef<((ms?: number) => void) | null>(null);
 
@@ -192,7 +205,12 @@ export default function CesiumView(props: Props) {
           fullscreenButton: false,
           infoBox: false,
           selectionIndicator: false,
-          shadows: true,
+          shadows: !mobile,
+          contextOptions: {
+            // MSAA a pantalla completa es carísimo en la GPU del
+            // iPhone; sin él y a resolución 1 el mapa va fluido.
+            webgl: { antialias: !mobile, powerPreference: "high-performance" }
+          },
           // Bucle propio (abajo): render continuo mientras hay gesto,
           // inercia, vuelo o teselas cargando, y dormido en reposo para
           // no calentar el móvil (el calor baja los fps sostenidos).
@@ -218,7 +236,10 @@ export default function CesiumView(props: Props) {
         // gesto; redimensionar el canvas y recargar teselas en cada toque
         // se sentía como un tirón. Google Maps no cambia de resolución.
         let tileset: CesiumType.Cesium3DTileset | null = null;
-        viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 2);
+        // Móvil a resolución CSS 1 (antes 1,25 = +56 % píxeles por
+        // frame). Google Maps prioriza fluidez sobre nitidez retina.
+        viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, mobile ? 1 : 2);
+        if (mobile) viewer.scene.msaaSamples = 1;
         viewer.scene.globe.show = false;
         viewer.scene.globe.enableLighting = true;
         viewer.scene.skyAtmosphere.show = true;
@@ -226,12 +247,14 @@ export default function CesiumView(props: Props) {
         // Sombras baratas en móvil: sin suavizado PCF (carísimo) y
         // alcance corto; el aspecto apenas cambia a escala de calle.
         viewer.scene.shadowMap.softShadows = !mobile;
-        viewer.scene.shadowMap.size = mobile ? 1024 : 2048;
-        viewer.scene.shadowMap.maximumDistance = mobile ? 1200 : 2500;
+        viewer.scene.shadowMap.size = 2048;
+        viewer.scene.shadowMap.maximumDistance = 2500;
         if (mobile) viewer.scene.postProcessStages.fxaa.enabled = false;
         // HDR + exposición + shader: oscurece la malla de noche (su
         // textura no responde a la luz de la escena).
-        viewer.scene.highDynamicRange = true;
+        // HDR exige render targets de 16 bits y un pase extra; en
+        // móvil el shader de luz hace el mismo trabajo sin HDR.
+        viewer.scene.highDynamicRange = !mobile;
         const lightingStage = new Cesium.PostProcessStage({
           fragmentShader: LIGHTING_SHADER,
           uniforms: { u_brightness: 1, u_saturation: 1, u_sepia: 0 }
@@ -240,7 +263,7 @@ export default function CesiumView(props: Props) {
         lightingStageRef.current = lightingStage;
         viewer.clock.shouldAnimate = false;
         viewer.clock.currentTime = Cesium.JulianDate.fromDate(propsRef.current.dateTime);
-        applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting);
+        applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting, !mobile);
         // Movilidad tipo Google Maps: un dedo desplaza el mapa (paneo
         // propio), pinza propia con zoom proporcional a la distancia
         // entre dedos, dos dedos giran e inclinan, doble toque acerca.
@@ -304,7 +327,7 @@ export default function CesiumView(props: Props) {
           if (tileset) tileset.show = mode !== "globe";
           viewer.scene.fog.enabled = mode === "street";
           if (mode !== "street") viewer.shadows = false;
-          else applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting);
+          else applyLighting(viewer, Cesium, lightingStage, propsRef.current.lighting, !mobile);
           markActive(1200);
         };
         let lastCameraCheck = 0;
@@ -314,7 +337,14 @@ export default function CesiumView(props: Props) {
           const heading = Cesium.Math.toDegrees(viewer.camera.heading);
           if (Math.abs(heading - lastHeadingShown) > 0.5) {
             lastHeadingShown = heading;
-            setHeadingDeg(heading);
+            const compass = compassRef.current;
+            if (compass) {
+              const turned = Math.abs(((heading + 180) % 360) - 180) > 2;
+              compass.style.display = turned ? "" : "none";
+              if (compassNeedleRef.current) {
+                compassNeedleRef.current.style.transform = `rotate(${-heading}deg)`;
+              }
+            }
           }
           const now = performance.now();
           if (now - lastCameraCheck > 150) {
@@ -371,23 +401,30 @@ export default function CesiumView(props: Props) {
         // Malla fotorrealista de Google vía Cesium ion.
         tileset = await Cesium.createGooglePhotorealistic3DTileset();
         if (disposed) return;
-        tileset.shadows = Cesium.ShadowMode.ENABLED;
-        // Detalle constante: el SSE dinámico/foveado cambiaba el nivel
-        // de tesela al mover y la malla "respiraba" con popping.
-        tileset.maximumScreenSpaceError = mobile ? 32 : 16;
+        // Sin sombras dinámicas en móvil (ver applyLighting): la malla
+        // se dibuja una sola vez por frame.
+        tileset.shadows = mobile ? Cesium.ShadowMode.DISABLED : Cesium.ShadowMode.ENABLED;
+        // El presupuesto ahorrado en sombras/HDR/resolución se gasta
+        // en detalle: SSE 20 en vez de 32 (antes la malla se veía
+        // tosca y el detalle saltaba de golpe al parar).
+        tileset.maximumScreenSpaceError = mobile ? 20 : 16;
         tileset.dynamicScreenSpaceError = false;
-        // Saltar niveles de detalle: llega antes a la tesela buena sin
-        // descargar todas las intermedias (clave al acercar/alejar).
-        tileset.skipLevelOfDetail = true;
-        tileset.baseScreenSpaceError = 1024;
-        tileset.skipScreenSpaceErrorFactor = 16;
-        tileset.skipLevels = 1;
-        tileset.cullRequestsWhileMoving = true;
-        tileset.foveatedScreenSpaceError = false;
+        // Sin saltar niveles: skipLevelOfDetail + cullRequestsWhileMoving
+        // hacían que al mover no cargara nada y al parar apareciera
+        // todo de golpe (el popping del vídeo de Javier). Ahora el
+        // detalle entra progresivo también en movimiento, como Google.
+        tileset.skipLevelOfDetail = false;
+        tileset.cullRequestsWhileMoving = false;
+        // (Sin skip, los ancestros ya se cargan siempre: detalle
+        // progresivo en vez de salto.)
+        // Foveado: detalle completo en el centro, menos en la
+        // periferia; ahorra teselas sin que se note al mirar.
+        tileset.foveatedScreenSpaceError = mobile;
         if (mobile) {
-          // Caché contenida: menos presión de memoria en el móvil.
-          tileset.cacheBytes = 268435456;
-          tileset.maximumCacheOverflowBytes = 134217728;
+          // Caché amplia: con 256 MB las teselas se expulsaban y
+          // había que recargarlas al volver (más popping).
+          tileset.cacheBytes = 536870912;
+          tileset.maximumCacheOverflowBytes = 268435456;
         }
         tileset.loadProgress.addEventListener((pending: number, processing: number) => {
           tilesLoading = pending + processing > 0;
@@ -431,7 +468,7 @@ export default function CesiumView(props: Props) {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) return;
-    applyLighting(viewer, Cesium, lightingStageRef.current, props.lighting);
+    applyLighting(viewer, Cesium, lightingStageRef.current, props.lighting, window.innerWidth > 760);
     markActiveRef.current?.(700);
   }, [props.lighting]);
 
@@ -491,18 +528,19 @@ export default function CesiumView(props: Props) {
     if (props.userLocation) {
       // Punto fijo en sus coordenadas reales, estilo Google Maps:
       // azul con borde blanco y sombra, pegado al suelo de la malla.
-      const accuracy = Math.max(10, Math.min(120, props.userLocation.accuracy ?? 15));
+      // Radio acotado y discreto: con la precisión real (60 m+) la
+      // elipse tapaba varias casas como una mancha azul enorme.
+      const accuracy = Math.max(8, Math.min(22, props.userLocation.accuracy ?? 15));
       viewer.entities.add({
         id: "user-location-halo",
         position: Cesium.Cartesian3.fromDegrees(props.userLocation.lng, props.userLocation.lat, 0),
         ellipse: {
           semiMajorAxis: accuracy,
           semiMinorAxis: accuracy,
-          height: 0,
-          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-          material: Cesium.Color.fromCssColorString("#1a73e8").withAlpha(0.16),
+          height: 2,
+          material: Cesium.Color.fromCssColorString("#1a73e8").withAlpha(0.1),
           outline: true,
-          outlineColor: Cesium.Color.fromCssColorString("#1a73e8").withAlpha(0.45),
+          outlineColor: Cesium.Color.fromCssColorString("#1a73e8").withAlpha(0.35),
           outlineWidth: 1.5
         }
       });
@@ -542,16 +580,14 @@ export default function CesiumView(props: Props) {
   return (
     <div className="cesium-view" role="application" aria-label="Mapa fotorrealista 3D de Google vía Cesium">
       <div ref={containerRef} className="cesium-canvas" />
-      {Math.abs(((headingDeg + 180) % 360) - 180) > 2 && (
-        <button type="button" className="cesium-compass glass-panel" aria-label="Volver al norte"
-          title="Volver al norte" onClick={() => gestureHandleRef.current?.resetNorth()}>
-          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"
-            style={{ transform: `rotate(${-headingDeg}deg)` }}>
-            <path d="M12 2 L15 12 L12 10 L9 12 Z" fill="#ea4335" />
-            <path d="M12 22 L9 12 L12 14 L15 12 Z" fill="#9aa0a6" />
-          </svg>
-        </button>
-      )}
+      <button ref={compassRef} type="button" className="cesium-compass glass-panel"
+        aria-label="Volver al norte" title="Volver al norte" style={{ display: "none" }}
+        onClick={() => gestureHandleRef.current?.resetNorth()}>
+        <svg ref={compassNeedleRef} width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2 L15 12 L12 10 L9 12 Z" fill="#ea4335" />
+          <path d="M12 22 L9 12 L12 14 L15 12 Z" fill="#9aa0a6" />
+        </svg>
+      </button>
       <div className="cesium-zoom-buttons glass-panel" aria-label="Zoom">
         <button type="button" aria-label="Acercar" onClick={() => gestureHandleRef.current?.zoomBy(0.5)}>+</button>
         <button type="button" aria-label="Alejar" onClick={() => gestureHandleRef.current?.zoomBy(2)}>−</button>
